@@ -81,7 +81,7 @@ services:
 
   # develop line for the 7.0.0.10815 API. Refresh tag, digest, and generate-api.ts together.
   radarr-v7:
-    image: lscr.io/linuxserver/radarr:develop-7.0.1.10859-ls276@sha256:d5c7960330e9af3ae97be9e52cf2e3a123ae3fb76001390ee7d112b02017fa9a
+    image: lscr.io/linuxserver/radarr:develop-7.1.0.10948-ls279@sha256:dd3ae013d7fd31ab34675938f6bf60d1a5507e8d0816ae08cae1443c8cbdef76
     environment:
       - PUID=${PUID:-1000}
       - PGID=${PGID:-1000}
