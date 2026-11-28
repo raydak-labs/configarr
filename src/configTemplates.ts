@@ -13,7 +13,7 @@ import type { ArrType, MappedMergedTemplates, MappedTemplates } from "./types/co
 import type {
   InputConfigCustomFormatGroup,
   InputConfigIncludeItem,
-  InputConfigQualitySize,
+  InputConfigProfileQualityDefinition,
   InputConfigRecyclarrReleaseProfile,
   InputConfigReleaseProfile,
 } from "./types/config.types";
@@ -205,7 +205,7 @@ const includeTrashTemplate = (
     autoTrashCfGroupOptions: TransformTrashQPCFGroupsOptions;
   },
 ) => {
-  let qualitySizes: InputConfigQualitySize[] | undefined;
+  let qualityDefinition: InputConfigProfileQualityDefinition | undefined;
   if (arrType === "SONARR" && template.trash_quality_definition) {
     if (supportsProfileQualitySizes) {
       const references = Object.entries(template.trash_quality_definition);
@@ -219,7 +219,7 @@ const includeTrashTemplate = (
       if (definition == null) {
         throw new ConfigValidationError(`TRaSH quality profile '${template.name}' references unknown quality definition '${trashId}'.`);
       }
-      qualitySizes = definition.qualities.map(({ quality, min, preferred, max }) => ({ quality, min, preferred, max }));
+      qualityDefinition = { trash_id: trashId };
     } else {
       logger.warn(
         `TRaSH quality profile '${template.name}' references '${Object.keys(template.trash_quality_definition)[0]}' quality sizes, which are only supported by Sonarr v5. Ignoring for this Sonarr instance.`,
@@ -228,7 +228,7 @@ const includeTrashTemplate = (
   }
 
   // Legacy exclude semantics affect CF groups and quality ordering.
-  mergedTemplates.quality_profiles.push(transformTrashQPToTemplate(template, useExcludeSemantics, qualitySizes));
+  mergedTemplates.quality_profiles.push(transformTrashQPToTemplate(template, useExcludeSemantics, qualityDefinition));
   mergedTemplates.custom_formats.push(transformTrashQPCFs(template));
 
   const requiredCFsFromCFGroups = transformTrashQPCFGroups(template, trashCFGroupMapping, useExcludeSemantics, autoTrashCfGroupOptions);

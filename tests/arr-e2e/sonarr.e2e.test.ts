@@ -818,6 +818,56 @@ describe("sonarr (live)", () => {
     expect((await sizes("e2e-size-default"))?.find((item) => item.quality === "WEBDL-1080p")?.preferredSize).toBe(50);
   });
 
+  test("per-profile TRaSH quality_definition preset", async () => {
+    const animeTrashId = "387e6278d8e06083d813358762e0ac63";
+    const yaml = (animeQd: Record<string, unknown>) =>
+      mediaConfig("SONARR", {
+        quality_definition: { type: "series" },
+        quality_profiles: [
+          { ...qualityProfile(), name: "e2e-qd-anime", quality_definition: animeQd },
+          { ...qualityProfile(), name: "e2e-qd-series" },
+        ],
+      });
+
+    if (!(await client.supportsProfileQualitySizes())) {
+      const rejected = await syncConfig(yaml({ type: "anime" }));
+      expect(rejected.result.exitCode).not.toBe(0);
+      expect(`${rejected.result.stdout}\n${rejected.result.stderr}`).toContain("Per-profile quality_definition requires Sonarr v5.");
+      return;
+    }
+
+    const sizes = async (name: string) => (await client.getProfileQualitySizes()).find((item) => item.name === name)?.items;
+    const byType = {
+      type: "anime",
+      preferred_ratio: 0.25,
+      qualities: [{ quality: "WEBDL-1080p", max: 500 }],
+    };
+
+    const created = await syncConfig(yaml(byType));
+    assertPipelineSucceeded(created.result, ["SONARR"]);
+    await waitUntil(async () => (await sizes("e2e-qd-anime"))?.find((item) => item.quality === "WEBDL-1080p")?.maxSize === 500);
+    const animeWebdl = (await sizes("e2e-qd-anime"))?.find((item) => item.quality === "WEBDL-1080p");
+    const seriesWebdl = (await sizes("e2e-qd-series"))?.find((item) => item.quality === "WEBDL-1080p");
+    expect(animeWebdl?.maxSize).toBe(500);
+    expect(seriesWebdl?.maxSize).not.toBe(500);
+
+    const second = await syncConfig(yaml(byType), created.workspace);
+    assertPipelineSucceeded(second.result, ["SONARR"]);
+    assertDiffUpToDate(second.result, ["SONARR"]);
+
+    const byId = {
+      trash_id: animeTrashId,
+      qualities: [{ quality: "WEBDL-1080p", max: 450 }],
+    };
+    const updated = await syncConfig(yaml(byId), created.workspace);
+    assertPipelineSucceeded(updated.result, ["SONARR"]);
+    await waitUntil(async () => (await sizes("e2e-qd-anime"))?.find((item) => item.quality === "WEBDL-1080p")?.maxSize === 450);
+
+    const idempotentUpdated = await syncConfig(yaml(byId), created.workspace);
+    assertPipelineSucceeded(idempotentUpdated.result, ["SONARR"]);
+    assertDiffUpToDate(idempotentUpdated.result, ["SONARR"]);
+  });
+
   test("quality profile groups keep their server ids across config reorders", async () => {
     const preexisting = nonE2eNames(await client.getQualityProfiles());
     const groups = [

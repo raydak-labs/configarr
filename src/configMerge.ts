@@ -12,18 +12,23 @@ import {
   loadTrashCustomFormatGroups,
   type TransformTrashCFGroupsOptions,
   type TransformTrashQPCFGroupsOptions,
+  transformTrashQDs,
 } from "./trash-guide";
 import type { ArrType, MappedMergedTemplates, MappedTemplates } from "./types/common.types";
-import type {
-  ConfigQualityProfile,
-  InputConfigArrInstance,
-  InputConfigCustomFormat,
-  InputConfigMetadataProfile,
-  InputConfigSchema,
-  MergedConfigInstance,
+import {
+  type ConfigQualityProfile,
+  type InputConfigArrInstance,
+  type InputConfigCustomFormat,
+  type InputConfigMetadataProfile,
+  type InputConfigProfileQualityDefinition,
+  InputConfigProfileQualityDefinitionSchema,
+  type InputConfigQualitySize,
+  type InputConfigSchema,
+  type MergedConfigInstance,
 } from "./types/config.types";
 import type { TrashCFGroupMapping, TrashQP, TrashQualityDefinition } from "./types/trashguide.types";
 import { cloneWithJSON } from "./util";
+import { ConfigValidationError } from "./validation";
 
 type MergedScoreInfo = {
   score?: number;
@@ -101,6 +106,92 @@ function mergeQualitySizes(
     merged.set(size.quality, { ...merged.get(size.quality), ...size });
   }
   return [...merged.values()];
+}
+
+function mergeProfileQualityDefinition(
+  previous: InputConfigProfileQualityDefinition | undefined,
+  current: InputConfigProfileQualityDefinition | undefined,
+): InputConfigProfileQualityDefinition | undefined {
+  if (previous == null && current == null) {
+    return undefined;
+  }
+  if (previous == null) {
+    return current;
+  }
+  if (current == null) {
+    return previous;
+  }
+  const overridesSource = current.type !== undefined || current.trash_id !== undefined;
+  const mergedQualities = mergeQualitySizes(previous.qualities, current.qualities);
+  return {
+    ...(overridesSource ? {} : { type: previous.type, trash_id: previous.trash_id }),
+    ...(current.type !== undefined ? { type: current.type } : {}),
+    ...(current.trash_id !== undefined ? { trash_id: current.trash_id } : {}),
+    ...(current.preferred_ratio !== undefined
+      ? { preferred_ratio: current.preferred_ratio }
+      : previous.preferred_ratio !== undefined
+        ? { preferred_ratio: previous.preferred_ratio }
+        : {}),
+    ...(mergedQualities !== undefined ? { qualities: mergedQualities } : {}),
+  };
+}
+
+function findTrashQualityDefinition(
+  qd: InputConfigProfileQualityDefinition,
+  profileName: string,
+  trashQDTemplates: Map<string, TrashQualityDefinition>,
+): TrashQualityDefinition | undefined {
+  if (qd.trash_id !== undefined) {
+    const trashId = qd.trash_id.trim().toLowerCase();
+    const definition = trashQDTemplates.get(trashId);
+    if (definition == null) {
+      throw new ConfigValidationError(`QualityProfile '${profileName}': unknown quality_definition trash_id '${qd.trash_id}'.`);
+    }
+    return definition;
+  }
+  if (qd.type !== undefined) {
+    const targetType = qd.type.trim().toLowerCase();
+    for (const candidate of trashQDTemplates.values()) {
+      if (candidate.type.toLowerCase() === targetType) {
+        return candidate;
+      }
+    }
+    throw new ConfigValidationError(`QualityProfile '${profileName}': unknown quality_definition type '${qd.type}'.`);
+  }
+  return undefined;
+}
+
+function resolveProfileQualityDefinitions(
+  profiles: ConfigQualityProfile[],
+  trashQDTemplates: Map<string, TrashQualityDefinition>,
+): ConfigQualityProfile[] {
+  return profiles.map((profile) => {
+    if (profile.quality_definition == null) {
+      return profile;
+    }
+
+    const parsed = InputConfigProfileQualityDefinitionSchema.safeParse(profile.quality_definition);
+    if (!parsed.success) {
+      throw new ConfigValidationError(
+        `QualityProfile '${profile.name}': invalid quality_definition: ${parsed.error.issues.map((issue) => issue.message).join("; ")}`,
+      );
+    }
+
+    const qd = parsed.data;
+    const definition = findTrashQualityDefinition(qd, profile.name, trashQDTemplates);
+    let presetSizes: InputConfigQualitySize[] | undefined;
+
+    if (definition != null) {
+      const qualities = qd.preferred_ratio != null ? transformTrashQDs(definition, qd.preferred_ratio) : definition.qualities;
+      presetSizes = qualities.map(({ quality, min, preferred, max }) => ({ quality, min, preferred, max }));
+    } else if (qd.preferred_ratio != null) {
+      logger.warn(`QualityProfile '${profile.name}': quality_definition.preferred_ratio has no effect without 'type' or 'trash_id'.`);
+    }
+
+    const resolvedSizes = mergeQualitySizes(mergeQualitySizes(presetSizes, qd.qualities), profile.quality_sizes);
+    const { quality_definition: _resolved, ...rest } = profile;
+    return resolvedSizes == null ? rest : { ...rest, quality_sizes: resolvedSizes };
+  });
 }
 
 /** Merge global, template, and instance config into one validated instance. */
@@ -362,6 +453,7 @@ export const mergeConfigsAndTemplates = async (
       p.set(c.name, {
         ...profile,
         ...c,
+        quality_definition: mergeProfileQualityDefinition(profile.quality_definition, c.quality_definition),
         quality_sizes: mergeQualitySizes(profile.quality_sizes, c.quality_sizes),
         reset_unmatched_scores: {
           enabled: c.reset_unmatched_scores?.enabled ?? profile.reset_unmatched_scores?.enabled ?? true,
@@ -380,6 +472,10 @@ export const mergeConfigsAndTemplates = async (
   mergedTemplates.quality_profiles = Array.from(recyclarrProfilesMerged.values());
 
   mergedTemplates.quality_profiles = filterInvalidQualityProfiles(mergedTemplates.quality_profiles);
+
+  if (supportsProfileQualitySizes) {
+    mergedTemplates.quality_profiles = resolveProfileQualityDefinitions(mergedTemplates.quality_profiles, trashQDTemplates);
+  }
 
   if (instanceConfig.metadata_profiles) {
     mergedTemplates.metadata_profiles = [...(mergedTemplates.metadata_profiles || []), ...instanceConfig.metadata_profiles];

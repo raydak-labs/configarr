@@ -14,7 +14,7 @@ import type {
   InputConfigCfGroupTrashGuideItem,
   InputConfigCustomFormatGroup,
   InputConfigIncludeItem,
-  InputConfigQualitySize,
+  InputConfigProfileQualityDefinition,
 } from "./types/config.types";
 import {
   type TrashArrSupported,
@@ -453,7 +453,7 @@ export const loadTrashCFConflicts = async (arrType: TrashArrSupported): Promise<
 export const transformTrashQPToTemplate = (
   data: TrashQP,
   useOldQualityOrder: boolean = false,
-  qualitySizes?: InputConfigQualitySize[],
+  qualityDefinition?: InputConfigProfileQualityDefinition,
 ): ConfigQualityProfile => {
   const items = data.items
     .map((e): ConfigQualityProfileItem | null => {
@@ -481,7 +481,7 @@ export const transformTrashQPToTemplate = (
     upgrade: { allowed: data.upgradeAllowed, until_quality: data.cutoff, until_score: data.cutoffFormatScore },
     name: data.name,
     qualities,
-    ...(qualitySizes == null ? {} : { quality_sizes: qualitySizes }),
+    ...(qualityDefinition == null ? {} : { quality_definition: qualityDefinition }),
     quality_sort: "top", // default
     language: data.language,
   };
