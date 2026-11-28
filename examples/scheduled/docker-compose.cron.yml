@@ -1,6 +1,6 @@
 services:
   configarr:
-    image: ghcr.io/raydak-labs/configarr:latest@sha256:0e14337fef1c2c0193537b6ea301b52c464ef0718a6f5165ebc7334d7fd10451
+    image: ghcr.io/raydak-labs/configarr:latest@sha256:f8f9f67ef4efda44c661d2d51defab9048087628ed3aa9eed4c9dcdb35c36ad3
     networks:
       - configarr-full
     volumes:
@@ -10,7 +10,7 @@ services:
       #- ${CONFIGARR_FULL_PATH:?"missing"}/templates:/app/templates
 
   configarr-run:
-    image: ghcr.io/raydak-labs/configarr:latest@sha256:0e14337fef1c2c0193537b6ea301b52c464ef0718a6f5165ebc7334d7fd10451
+    image: ghcr.io/raydak-labs/configarr:latest@sha256:f8f9f67ef4efda44c661d2d51defab9048087628ed3aa9eed4c9dcdb35c36ad3
     networks:
       - configarr-full
     volumes:
