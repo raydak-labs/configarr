@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.41.0](https://github.com/raydak-labs/configarr/compare/v1.40.0...v1.41.0) (2026-11-28)
+
+
+### Features
+
+* **sonarr-v5:** support TRaSH quality_definition presets per quality profile ([#642](https://github.com/raydak-labs/configarr/issues/642)) ([4a4579c](https://github.com/raydak-labs/configarr/commit/4a4579c77bb0be608f143b303ed4a8bf4e846a2a))
+
 ## [1.40.0](https://github.com/raydak-labs/configarr/compare/v1.39.2...v1.40.0) (2026-11-26)
 
 

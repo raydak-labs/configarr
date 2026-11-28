@@ -2,7 +2,7 @@
   lib,
   pkgs,
   src,
-  version ? "1.40.0",
+  version ? "1.41.0",
   ...
 }:
 pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
