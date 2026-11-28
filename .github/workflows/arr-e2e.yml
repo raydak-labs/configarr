@@ -15,7 +15,7 @@ jobs:
   arr-e2e:
     name: Live *arr e2e
     # release-please PRs come from github-actions[bot], so their pull_request runs wait for maintainer approval.
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release-please--')
+    if: github.event_name == 'workflow_dispatch' || (startsWith(github.head_ref, 'release-please--') && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
