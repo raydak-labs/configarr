@@ -36,7 +36,6 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
-      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,14 +70,6 @@ jobs:
           git commit -m "chore: update Nix release metadata"
           git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf '%s' "x-access-token:${GH_TOKEN}" | base64 | tr -d '\n')"
           git push origin "HEAD:${RELEASE_BRANCH}"
-
-      - name: Run CI and e2e on the release branch
-        env:
-          RELEASE_BRANCH: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh workflow run ci.yml --ref "$RELEASE_BRANCH"
-          gh workflow run arr-e2e.yml --ref "$RELEASE_BRANCH"
 
   publish:
     needs: release-please
