@@ -25,7 +25,7 @@ services:
 
   # v5-nightly. develop-<version>-ls<rev> keeps Renovate off the stable 4.x tags.
   sonarr-v5:
-    image: lscr.io/linuxserver/sonarr:develop-5.0.0.2941-ls207@sha256:b0cb42e70dd48860bbf3a8aa87dfa8c1a6ae56c1c96c8200923e821caad72a59
+    image: lscr.io/linuxserver/sonarr:develop-5.0.0.3041-ls213@sha256:60469d6ce41dd30b6bbedaee7fc4b67309e5a399e163579d58bf2532c49a37f2
     environment:
       - PUID=${PUID:-1000}
       - PGID=${PGID:-1000}
