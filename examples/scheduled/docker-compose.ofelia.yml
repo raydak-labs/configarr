@@ -1,7 +1,7 @@
 services:
   configarr:
     container_name: configarr-reused
-    image: ghcr.io/raydak-labs/configarr:latest@sha256:0e14337fef1c2c0193537b6ea301b52c464ef0718a6f5165ebc7334d7fd10451
+    image: ghcr.io/raydak-labs/configarr:latest@sha256:f8f9f67ef4efda44c661d2d51defab9048087628ed3aa9eed4c9dcdb35c36ad3
     networks:
       - configarr-full
     volumes:
@@ -11,7 +11,7 @@ services:
       #- ./templates:/app/templates
 
   ofelia:
-    image: mcuadros/ofelia:latest@sha256:efcbe2c5cf658a25de6443c1462d653f9cc03791d642e01fc6c638a00f97e492
+    image: mcuadros/ofelia:latest@sha256:75c3a3d7ddeb99bc1545a4955155019f0444f6e6d6f812f4e3304bfae8e67304
     command: daemon --config=/opt/config.ini
     #command: daemon --docker
     volumes:

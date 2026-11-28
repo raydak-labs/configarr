@@ -1,6 +1,6 @@
 services:
   sonarr:
-    image: lscr.io/linuxserver/sonarr:4.0.20@sha256:386c962ee6e260e3a5656b25df2ed056bcc9b6410e197d075f9547fd14c23bca
+    image: lscr.io/linuxserver/sonarr:4.0.20@sha256:5c943771636f8f13b833efc0eae81b9373737435a262503a29157842c052ed0b
     networks:
       - configarr-full
     environment:
@@ -21,7 +21,7 @@ services:
 
   # Sonarr v5 develop, same pin as the e2e suite. Keep its config volume separate from v4.
   sonarr-v5:
-    image: lscr.io/linuxserver/sonarr:develop-5.0.0.2941-ls207@sha256:b0cb42e70dd48860bbf3a8aa87dfa8c1a6ae56c1c96c8200923e821caad72a59
+    image: lscr.io/linuxserver/sonarr:develop-5.0.0.3041-ls213@sha256:60469d6ce41dd30b6bbedaee7fc4b67309e5a399e163579d58bf2532c49a37f2
     networks:
       - configarr-full
     environment:
@@ -41,7 +41,7 @@ services:
     restart: unless-stopped
 
   radarr:
-    image: lscr.io/linuxserver/radarr:6.4.4@sha256:ade5937813c6ae415b29db729386e53fea3ecf067a019849bafbe2d2a6ec02ba
+    image: lscr.io/linuxserver/radarr:6.4.4@sha256:7a20f20de63706eee2ff6e4ac1f989a70c961f456aa47ccb6c78f2bb7657d9ae
     networks:
       - configarr-full
     environment:
@@ -62,7 +62,7 @@ services:
 
   # Radarr v7 develop (7.0.0.10815), same pin as the e2e suite. Isolated from the v6 database.
   radarr-v7:
-    image: lscr.io/linuxserver/radarr:develop-7.0.1.10859-ls276@sha256:d5c7960330e9af3ae97be9e52cf2e3a123ae3fb76001390ee7d112b02017fa9a
+    image: lscr.io/linuxserver/radarr:develop-7.1.0.10948-ls279@sha256:dd3ae013d7fd31ab34675938f6bf60d1a5507e8d0816ae08cae1443c8cbdef76
     networks:
       - configarr-full
     environment:
@@ -85,7 +85,7 @@ services:
   # Whisparr's eros base ignores env overrides and generates a random API key, so
   # whisparr.xml is copied into the volume before the app starts.
   whisparr:
-    image: ghcr.io/hotio/whisparr:v3-3.6.5-release.1886@sha256:5fb39f643946bc3872b105988ba81679318cc534431eafb44d8e24f8fdaa864e
+    image: ghcr.io/hotio/whisparr:v3-3.6.5-release.1886@sha256:155c22dba13552c02bc3b4843e8d70b0b999b987686b657b25e7fae4e05a5dae
     networks:
       - configarr-full
     ports:
@@ -152,7 +152,7 @@ services:
 
   # experimental
   prowlarr:
-    image: lscr.io/linuxserver/prowlarr:2.7.0@sha256:04be30163fbaf48d6aeee7b5893c9f6614ffbad6d853971df0d6dcdf01c7f104
+    image: lscr.io/linuxserver/prowlarr:2.7.0@sha256:6660787a99b2e58203539583663c973b48979fc00ff2cb78dc0ea17429e1f6ef
     networks:
       - configarr-full
     environment:
