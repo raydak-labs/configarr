@@ -129,6 +129,11 @@ describe("QualityProfileSonarrSync", () => {
       await expect(sync.validateConfig({ quality_profiles: [config] } as MergedConfigInstance)).rejects.toThrow(
         "Per-profile quality_sizes require Sonarr v5.",
       );
+      await expect(
+        sync.validateConfig({
+          quality_profiles: [{ ...config, quality_sizes: undefined, quality_definition: { type: "anime" } }],
+        } as MergedConfigInstance),
+      ).rejects.toThrow("Per-profile quality_definition requires Sonarr v5.");
     });
 
     test("allows a known quality omitted from config because Sonarr keeps it as a disabled profile item", async () => {

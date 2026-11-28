@@ -525,6 +525,290 @@ describe("mergeConfigsAndTemplates", () => {
     );
   });
 
+  test("resolves per-profile quality_definition by type and trash_id with preferred_ratio and overrides on Sonarr v5", async () => {
+    const seriesId = "bef99584217af744e404ed44a33af589";
+    const animeId = "387e6278d8e06083d813358762e0ac63";
+    const seriesQd: TrashQualityDefinition = {
+      trash_id: seriesId,
+      type: "series",
+      qualities: [{ quality: "WEBDL-1080p", min: 5, preferred: 50, max: 200 }],
+    };
+    const animeQd: TrashQualityDefinition = {
+      trash_id: animeId,
+      type: "anime",
+      qualities: [
+        { quality: "WEBDL-1080p", min: 5, preferred: 995, max: 1000 },
+        { quality: "Bluray-1080p", min: 10, preferred: 900, max: 1000 },
+      ],
+    };
+
+    vi.spyOn(reclarrImporter, "loadRecyclarrTemplates").mockReturnValue(new Map());
+    vi.spyOn(localImporter, "loadLocalRecyclarrTemplate").mockReturnValue(new Map());
+    vi.spyOn(trashGuide, "loadQPFromTrash").mockReturnValue(Promise.resolve(new Map()));
+    vi.spyOn(trashGuide, "loadAllQDsFromTrash").mockReturnValue(
+      Promise.resolve(
+        new Map([
+          [seriesId, seriesQd],
+          [animeId, animeQd],
+        ]),
+      ),
+    );
+    vi.spyOn(trashGuide, "loadTrashCustomFormatGroups").mockReturnValue(Promise.resolve(new Map()));
+
+    const baseProfile = {
+      upgrade: { allowed: false },
+      qualities: [{ name: "WEBDL-1080p" }],
+    };
+    const inputConfig: InputConfigArrInstance = {
+      api_key: "test",
+      base_url: "http://sonarr:8989",
+      quality_profiles: [
+        {
+          ...baseProfile,
+          name: "AnimeByType",
+          quality_definition: {
+            type: "anime",
+            preferred_ratio: 0.25,
+            qualities: [{ quality: "WEBDL-1080p", max: 500 }],
+          },
+          quality_sizes: [{ quality: "WEBDL-1080p", min: 12 }],
+        },
+        {
+          ...baseProfile,
+          name: "AnimeByTrashId",
+          quality_definition: {
+            trash_id: animeId.toUpperCase(),
+          },
+        },
+      ],
+    };
+
+    const merged = await mergeConfigsAndTemplates({}, inputConfig, "SONARR", { supportsProfileQualitySizes: true });
+
+    const byType = merged.config.quality_profiles.find((p) => p.name === "AnimeByType");
+    expect(byType?.quality_definition).toBeUndefined();
+    expect(byType?.quality_sizes).toEqual([
+      { quality: "WEBDL-1080p", min: 12, preferred: 500, max: 500 },
+      { quality: "Bluray-1080p", min: 10, preferred: 455, max: 1000 },
+    ]);
+
+    const byId = merged.config.quality_profiles.find((p) => p.name === "AnimeByTrashId");
+    expect(byId?.quality_definition).toBeUndefined();
+    expect(byId?.quality_sizes).toEqual([
+      { quality: "WEBDL-1080p", min: 5, preferred: 995, max: 1000 },
+      { quality: "Bluray-1080p", min: 10, preferred: 900, max: 1000 },
+    ]);
+
+    // Sonarr v4 and Radarr keep quality_definition unresolved so validateQualitySizeConfig fails fast.
+    const sonarrV4 = await mergeConfigsAndTemplates({}, inputConfig, "SONARR");
+    expect(sonarrV4.config.quality_profiles[0]?.quality_definition).toEqual(inputConfig.quality_profiles?.[0]?.quality_definition);
+    const radarr = await mergeConfigsAndTemplates({}, inputConfig, "RADARR", { supportsProfileQualitySizes: true });
+    expect(radarr.config.quality_profiles[0]?.quality_definition).toEqual(inputConfig.quality_profiles?.[0]?.quality_definition);
+  });
+
+  test("per-profile quality_definition overrides TRaSH trash_quality_definition and fails on unknown type or trash_id", async () => {
+    const seriesId = "bef99584217af744e404ed44a33af589";
+    const animeId = "387e6278d8e06083d813358762e0ac63";
+    const trashProfile: TrashQP = {
+      trash_id: "profile-id",
+      name: "Series",
+      trash_quality_definition: { series: seriesId },
+      upgradeAllowed: true,
+      cutoff: "HDTV-1080p",
+      minFormatScore: 0,
+      cutoffFormatScore: 1000,
+      items: [{ name: "HDTV-1080p", allowed: true }],
+      formatItems: {},
+    };
+    const seriesQd: TrashQualityDefinition = {
+      trash_id: seriesId,
+      type: "series",
+      qualities: [{ quality: "HDTV-1080p", min: 10, preferred: 50, max: 90 }],
+    };
+    const animeQd: TrashQualityDefinition = {
+      trash_id: animeId,
+      type: "anime",
+      qualities: [{ quality: "HDTV-1080p", min: 20, preferred: 800, max: 1000 }],
+    };
+
+    vi.spyOn(reclarrImporter, "loadRecyclarrTemplates").mockReturnValue(new Map());
+    vi.spyOn(localImporter, "loadLocalRecyclarrTemplate").mockReturnValue(new Map());
+    vi.spyOn(trashGuide, "loadQPFromTrash").mockReturnValue(Promise.resolve(new Map([["profile-id", trashProfile]])));
+    vi.spyOn(trashGuide, "loadAllQDsFromTrash").mockReturnValue(
+      Promise.resolve(
+        new Map([
+          [seriesId, seriesQd],
+          [animeId, animeQd],
+        ]),
+      ),
+    );
+    vi.spyOn(trashGuide, "loadTrashCustomFormatGroups").mockReturnValue(Promise.resolve(new Map()));
+
+    // Replacing preset type switches from series to anime.
+    const replaced = await mergeConfigsAndTemplates(
+      {},
+      {
+        include: [{ template: "profile-id", source: "TRASH" }],
+        quality_profiles: [{ name: "Series", quality_definition: { type: "anime" } }],
+        api_key: "test",
+        base_url: "http://sonarr:8989",
+      },
+      "SONARR",
+      { supportsProfileQualitySizes: true },
+    );
+    expect(replaced.config.quality_profiles[0]?.quality_sizes).toEqual([{ quality: "HDTV-1080p", min: 20, preferred: 800, max: 1000 }]);
+
+    // Setting only preferred_ratio adjusts the inherited TRaSH preset.
+    const adjusted = await mergeConfigsAndTemplates(
+      {},
+      {
+        include: [{ template: "profile-id", source: "TRASH" }],
+        quality_profiles: [{ name: "Series", quality_definition: { preferred_ratio: 0.25 } }],
+        api_key: "test",
+        base_url: "http://sonarr:8989",
+      },
+      "SONARR",
+      { supportsProfileQualitySizes: true },
+    );
+    expect(adjusted.config.quality_profiles[0]?.quality_sizes).toEqual([{ quality: "HDTV-1080p", min: 10, preferred: 30, max: 90 }]);
+
+    // Unknown type fails fast.
+    await expect(
+      mergeConfigsAndTemplates(
+        {},
+        {
+          quality_profiles: [
+            {
+              name: "BadType",
+              upgrade: { allowed: false },
+              qualities: [{ name: "HDTV-1080p" }],
+              quality_definition: { type: "nonexistent" },
+            },
+          ],
+          api_key: "test",
+          base_url: "http://sonarr:8989",
+        },
+        "SONARR",
+        { supportsProfileQualitySizes: true },
+      ),
+    ).rejects.toThrow("QualityProfile 'BadType': unknown quality_definition type 'nonexistent'.");
+
+    // Unknown trash_id fails fast.
+    await expect(
+      mergeConfigsAndTemplates(
+        {},
+        {
+          quality_profiles: [
+            {
+              name: "BadId",
+              upgrade: { allowed: false },
+              qualities: [{ name: "HDTV-1080p" }],
+              quality_definition: { trash_id: "00000000000000000000000000000000" },
+            },
+          ],
+          api_key: "test",
+          base_url: "http://sonarr:8989",
+        },
+        "SONARR",
+        { supportsProfileQualitySizes: true },
+      ),
+    ).rejects.toThrow("QualityProfile 'BadId': unknown quality_definition trash_id '00000000000000000000000000000000'.");
+  });
+
+  test("merges display-title overrides onto preset qualities by resolved quality identity while rejecting intra-list duplicates", async () => {
+    const animeId = "387e6278d8e06083d813358762e0ac63";
+    const animeQd: TrashQualityDefinition = {
+      trash_id: animeId,
+      type: "anime",
+      qualities: [{ quality: "WEBDL-1080p", title: "WEB-DL 1080p", min: 5, preferred: 995, max: 1000 }],
+    };
+    const serverDefinitions = [{ title: "WEB 1080p", quality: { name: "WEBDL-1080p" } }];
+
+    vi.spyOn(reclarrImporter, "loadRecyclarrTemplates").mockReturnValue(new Map());
+    vi.spyOn(localImporter, "loadLocalRecyclarrTemplate").mockReturnValue(new Map());
+    vi.spyOn(trashGuide, "loadQPFromTrash").mockReturnValue(Promise.resolve(new Map()));
+    vi.spyOn(trashGuide, "loadAllQDsFromTrash").mockReturnValue(Promise.resolve(new Map([[animeId, animeQd]])));
+    vi.spyOn(trashGuide, "loadTrashCustomFormatGroups").mockReturnValue(Promise.resolve(new Map()));
+
+    const baseProfile = {
+      name: "Anime",
+      upgrade: { allowed: false },
+      qualities: [{ name: "WEBDL-1080p" }],
+    };
+
+    // Server display title ("WEB 1080p") merges onto preset ("WEBDL-1080p") without creating a duplicate.
+    const mergedWithServerDefs = await mergeConfigsAndTemplates(
+      {},
+      {
+        api_key: "test",
+        base_url: "http://sonarr:8989",
+        quality_profiles: [
+          {
+            ...baseProfile,
+            quality_definition: {
+              type: "anime",
+              qualities: [{ quality: "WEB 1080p", max: 500 }],
+            },
+            quality_sizes: [{ quality: "WEB 1080p", min: 10 }],
+          },
+        ],
+      },
+      "SONARR",
+      { supportsProfileQualitySizes: true, qualityDefinitions: serverDefinitions },
+    );
+    expect(mergedWithServerDefs.config.quality_profiles[0]?.quality_sizes).toEqual([
+      { quality: "WEBDL-1080p", min: 10, preferred: 995, max: 500 },
+    ]);
+
+    // Without server definitions, falls back to TRaSH preset title ("WEB-DL 1080p").
+    const mergedWithTrashTitle = await mergeConfigsAndTemplates(
+      {},
+      {
+        api_key: "test",
+        base_url: "http://sonarr:8989",
+        quality_profiles: [
+          {
+            ...baseProfile,
+            quality_definition: {
+              type: "anime",
+              qualities: [{ quality: "WEB-DL 1080p", max: 450 }],
+            },
+          },
+        ],
+      },
+      "SONARR",
+      { supportsProfileQualitySizes: true },
+    );
+    expect(mergedWithTrashTitle.config.quality_profiles[0]?.quality_sizes).toEqual([
+      { quality: "WEBDL-1080p", min: 5, preferred: 995, max: 450 },
+    ]);
+
+    // Duplicate selectors resolving to the same quality within one input list are still rejected.
+    await expect(
+      mergeConfigsAndTemplates(
+        {},
+        {
+          api_key: "test",
+          base_url: "http://sonarr:8989",
+          quality_profiles: [
+            {
+              ...baseProfile,
+              quality_definition: {
+                type: "anime",
+                qualities: [
+                  { quality: "WEBDL-1080p", min: 0 },
+                  { quality: "WEB 1080p", max: 500 },
+                ],
+              },
+            },
+          ],
+        },
+        "SONARR",
+        { supportsProfileQualitySizes: true, qualityDefinitions: serverDefinitions },
+      ),
+    ).rejects.toThrow("QualityProfile 'Anime': quality 'WEBDL-1080p' is listed more than once in quality_definition.qualities.");
+  });
+
   test("carries instance tags and delete_unmanaged_tags through the merge", async () => {
     // Regression: the merge copies instance keys one by one, and these two were missing, so the
     // block silently did nothing for any config file or template. The e2e caught it; a unit test
@@ -2742,6 +3026,62 @@ describe("InputConfigSchemaSchema (regression)", () => {
         quality_profiles: [{ name: "WEB-1080p", quality_sizes: [{ quality: "WEBDL-1080p" }] }],
       }),
     ).toThrow();
+  });
+
+  test("validates per-profile quality_definition schema", () => {
+    const valid = InputConfigArrInstanceSchema.parse({
+      base_url: "http://sonarr:8989",
+      api_key: "key",
+      quality_profiles: [
+        {
+          name: "Anime",
+          quality_definition: {
+            type: "anime",
+            preferred_ratio: 0.5,
+            qualities: [{ quality: "WEBDL-1080p", max: 500 }],
+          },
+        },
+        {
+          name: "AnimeById",
+          quality_definition: {
+            trash_id: "387e6278d8e06083d813358762e0ac63",
+          },
+        },
+      ],
+    });
+    expect(valid.quality_profiles?.[0]?.quality_definition).toEqual({
+      type: "anime",
+      preferred_ratio: 0.5,
+      qualities: [{ quality: "WEBDL-1080p", max: 500 }],
+    });
+    expect(valid.quality_profiles?.[1]?.quality_definition).toEqual({
+      trash_id: "387e6278d8e06083d813358762e0ac63",
+    });
+
+    const invalidCases = [
+      { type: "anime", trash_id: "387e6278d8e06083d813358762e0ac63" },
+      {},
+      { type: "   " },
+      { trash_id: "" },
+      { type: "anime", preferred_ratio: 1.5 },
+      { type: "anime", preferred_ratio: -0.1 },
+      {
+        type: "anime",
+        qualities: [
+          { quality: "WEBDL-1080p", min: 0 },
+          { quality: "WEBDL-1080p", max: 500 },
+        ],
+      },
+    ];
+    for (const quality_definition of invalidCases) {
+      expect(() =>
+        InputConfigArrInstanceSchema.parse({
+          base_url: "http://sonarr:8989",
+          api_key: "key",
+          quality_profiles: [{ name: "Anime", quality_definition }],
+        }),
+      ).toThrow();
+    }
   });
 
   test("does not silently strip Lidarr metadata_profiles fields", () => {

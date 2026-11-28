@@ -578,23 +578,35 @@ moved to the top or bottom; only qualities the server does not have yet are plac
 intentionally changes the preference order.
 
 Sonarr v5 stores size limits on each quality-profile quality instead of globally. Keep
-`quality_definition` for a shared default, then set `quality_sizes` on a profile only
-where it needs a different value. Per-profile values take precedence field by field;
-omitted fields inherit the global default, or keep Sonarr's current value when neither
-form configures that field. `quality_sizes` requires Sonarr v5; Configarr reports an
-error before applying changes if it is used with Sonarr v4.
+instance-level `quality_definition` for a shared default, then set `quality_definition`
+and/or `quality_sizes` on a profile only where it needs different values.
+
+- `quality_definition` on a profile accepts a TRaSH preset by `type` (e.g., `series`, `anime`)
+  or `trash_id` (mutually exclusive), an optional `preferred_ratio` (`0.0` – `1.0`), and
+  optional manual `qualities` overrides.
+- `quality_sizes` accepts manual per-quality overrides (`quality`, plus at least one of `min`,
+  `preferred`, `max`).
+- Precedence is field-by-field: instance `quality_definition` < profile `quality_definition`
+  preset < profile `quality_definition.qualities` < profile `quality_sizes`. Omitted fields
+  keep Sonarr's current value when nothing configures them.
+- Per-profile `quality_definition` and `quality_sizes` require Sonarr v5; Configarr reports an
+  error before applying changes if either is used with Sonarr v4 or another \*arr app.
 
 ```yml
 sonarr:
   instance1:
     quality_definition:
-      qualities:
-        - quality: WEBDL-1080p
-          min: 5
-          preferred: 50
-          max: 199.9
+      type: series
 
     quality_profiles:
+      - name: "[German] Anime HD Bluray + WEB"
+        quality_definition:
+          type: anime # or trash_id: 387e6278d8e06083d813358762e0ac63
+          preferred_ratio: 0.5 # optional
+          qualities: # optional manual overrides on top of the preset
+            - quality: WEBDL-1080p
+              max: 500
+
       - name: WEB-1080p
         quality_sizes:
           - quality: WEBDL-1080p

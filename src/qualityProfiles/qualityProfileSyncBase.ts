@@ -483,5 +483,8 @@ export abstract class BaseQualityProfileSync<T extends QualityProfileShared> {
     if (profiles.some((profile) => profile.quality_sizes?.length)) {
       throw new ConfigValidationError("Per-profile quality_sizes are only supported by Sonarr v5.");
     }
+    if (profiles.some((profile) => profile.quality_definition != null)) {
+      throw new ConfigValidationError("Per-profile quality_definition is only supported by Sonarr v5.");
+    }
   }
 }

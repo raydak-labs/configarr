@@ -5,8 +5,22 @@ import { getEnvs } from "../env";
 import { logger } from "../logger";
 import type { TrashQualityDefinitionQuality } from "../types/trashguide.types";
 import { cloneWithJSON, loadJsonFile, roundToDecimal } from "../util";
-import { warnOrThrowConfig } from "../validation";
+import { ConfigValidationError, warnOrThrowConfig } from "../validation";
 import type { QualityDefinitionShared } from "./qualityDefinition.types";
+
+export function resolveQualityName(configuredName: string, definitions: QualityDefinitionShared[]): string | undefined {
+  const matches = new Set(
+    definitions.flatMap((candidate) =>
+      candidate.quality?.name != null && (candidate.quality.name === configuredName || candidate.title === configuredName)
+        ? [candidate.quality.name]
+        : [],
+    ),
+  );
+  if (matches.size > 1) {
+    throw new ConfigValidationError(`Quality selector '${configuredName}' is ambiguous; it matches ${[...matches].join(", ")}.`);
+  }
+  return matches.values().next().value;
+}
 
 export function applyPreferredSizeDiff(
   clonedQuality: TrashQualityDefinitionQuality,

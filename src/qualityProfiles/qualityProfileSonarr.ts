@@ -3,6 +3,7 @@ import type { QualityProfilesClient } from "../clients/capabilities";
 import type { SonarrClient } from "../clients/sonarr-client";
 import type { SonarrProfileQualitySize } from "../clients/sonarr-resource-mapper";
 import type { DiffEntry, FieldChange } from "../diffReport/diffReport.types";
+import { resolveQualityName } from "../qualityDefinitions/qualityDefinition";
 import type { QualityDefinitionShared } from "../qualityDefinitions/qualityDefinition.types";
 import type { ConfigQualityProfile, InputConfigQualitySize } from "../types/config.types";
 import type { TrashQualityDefinitionQuality } from "../types/trashguide.types";
@@ -13,20 +14,6 @@ import { BaseQualityProfileSync } from "./qualityProfileSyncBase";
 
 type SonarrQualityProfileClient = QualityProfilesClient<QualityProfileResource> &
   Pick<SonarrClient, "supportsProfileQualitySizes" | "getProfileQualitySizes" | "updateProfileQualitySizes" | "getQualityDefinitions">;
-
-function resolveQualityName(configuredName: string, definitions: QualityDefinitionShared[]): string | undefined {
-  const matches = new Set(
-    definitions.flatMap((candidate) =>
-      candidate.quality?.name != null && (candidate.quality.name === configuredName || candidate.title === configuredName)
-        ? [candidate.quality.name]
-        : [],
-    ),
-  );
-  if (matches.size > 1) {
-    throw new ConfigValidationError(`Quality selector '${configuredName}' is ambiguous; it matches ${[...matches].join(", ")}.`);
-  }
-  return matches.values().next().value;
-}
 
 export class QualityProfileSonarrSync extends BaseQualityProfileSync<QualityProfileResource> {
   constructor(private readonly sonarrClient: SonarrQualityProfileClient) {
@@ -39,11 +26,16 @@ export class QualityProfileSonarrSync extends BaseQualityProfileSync<QualityProf
 
   protected async validateQualitySizeConfig(profiles: ConfigQualityProfile[]): Promise<void> {
     const configuredProfiles = profiles.filter((profile) => profile.quality_sizes?.length);
-    if (configuredProfiles.length === 0) {
+    const hasQualityDefinition = profiles.some((profile) => profile.quality_definition != null);
+    if (configuredProfiles.length === 0 && !hasQualityDefinition) {
       return;
     }
     if (!(await this.sonarrClient.supportsProfileQualitySizes())) {
-      throw new ConfigValidationError("Per-profile quality_sizes require Sonarr v5.");
+      throw new ConfigValidationError(
+        hasQualityDefinition && configuredProfiles.length === 0
+          ? "Per-profile quality_definition requires Sonarr v5."
+          : "Per-profile quality_sizes require Sonarr v5.",
+      );
     }
 
     const definitions = await this.sonarrClient.getQualityDefinitions();
@@ -75,12 +67,16 @@ export class QualityProfileSonarrSync extends BaseQualityProfileSync<QualityProf
     const profilesWithOverrides = new Map(
       profiles.filter((profile) => profile.quality_sizes?.length).map((profile) => [profile.name, profile]),
     );
-    if (profilesWithOverrides.size === 0 && globalDefaults.length === 0) {
+    const hasQualityDefinition = profiles.some((profile) => profile.quality_definition != null);
+    if (profilesWithOverrides.size === 0 && !hasQualityDefinition && globalDefaults.length === 0) {
       return [];
     }
     if (!(await this.sonarrClient.supportsProfileQualitySizes())) {
       if (profilesWithOverrides.size > 0) {
         throw new ConfigValidationError("Per-profile quality_sizes require Sonarr v5.");
+      }
+      if (hasQualityDefinition) {
+        throw new ConfigValidationError("Per-profile quality_definition requires Sonarr v5.");
       }
       return [];
     }

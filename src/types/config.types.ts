@@ -71,23 +71,58 @@ export const InputConfigQualitySizeSchema = z
   );
 export type InputConfigQualitySize = z.infer<typeof InputConfigQualitySizeSchema>;
 
+const qualitySizeListSchema = z.array(InputConfigQualitySizeSchema).superRefine((sizes, ctx) => {
+  const seen = new Set<string>();
+  for (const [index, size] of sizes.entries()) {
+    const quality = size.quality.trim();
+    if (quality.length === 0) {
+      ctx.addIssue({ code: "custom", path: [index, "quality"], message: "Quality name must not be empty." });
+    } else if (seen.has(quality)) {
+      ctx.addIssue({ code: "custom", path: [index, "quality"], message: `Quality '${quality}' is listed more than once.` });
+    }
+    seen.add(quality);
+  }
+});
+
+export const InputConfigProfileQualityDefinitionSchema = z
+  .object({
+    type: z.string().optional(),
+    trash_id: z.string().optional(),
+    preferred_ratio: z.number().min(0).max(1).optional(),
+    qualities: qualitySizeListSchema.optional(),
+  })
+  .superRefine((qd, ctx) => {
+    if (qd.type !== undefined && qd.type.trim().length === 0) {
+      ctx.addIssue({ code: "custom", path: ["type"], message: "Quality definition type must not be empty." });
+    }
+    if (qd.trash_id !== undefined && qd.trash_id.trim().length === 0) {
+      ctx.addIssue({ code: "custom", path: ["trash_id"], message: "Quality definition trash_id must not be empty." });
+    }
+    if (qd.type !== undefined && qd.trash_id !== undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["trash_id"],
+        message: "Use either 'type' or 'trash_id', not both.",
+      });
+    }
+    if (
+      qd.type === undefined &&
+      qd.trash_id === undefined &&
+      qd.preferred_ratio === undefined &&
+      (qd.qualities === undefined || qd.qualities.length === 0)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message: "At least one of 'type', 'trash_id', 'preferred_ratio', or 'qualities' must be configured.",
+      });
+    }
+  });
+export type InputConfigProfileQualityDefinition = z.infer<typeof InputConfigProfileQualityDefinitionSchema>;
+
 export const InputConfigQualityProfileSchema = z.object({
   name: z.string(),
-  quality_sizes: z
-    .array(InputConfigQualitySizeSchema)
-    .optional()
-    .superRefine((sizes, ctx) => {
-      const seen = new Set<string>();
-      for (const [index, size] of (sizes ?? []).entries()) {
-        const quality = size.quality.trim();
-        if (quality.length === 0) {
-          ctx.addIssue({ code: "custom", path: [index, "quality"], message: "Quality name must not be empty." });
-        } else if (seen.has(quality)) {
-          ctx.addIssue({ code: "custom", path: [index, "quality"], message: `Quality '${quality}' is listed more than once.` });
-        }
-        seen.add(quality);
-      }
-    }),
+  quality_definition: InputConfigProfileQualityDefinitionSchema.optional(),
+  quality_sizes: qualitySizeListSchema.optional(),
   reset_unmatched_scores: z
     .object({
       enabled: z.boolean(),
@@ -769,9 +804,10 @@ export type ConfigArrInstance = OmitTyped<
 
 export type ConfigQualityProfile = OmitTyped<
   Required<InputConfigQualityProfile>,
-  "qualities" | "quality_sizes" | "reset_unmatched_scores" | "language" | "score_set"
+  "qualities" | "quality_definition" | "quality_sizes" | "reset_unmatched_scores" | "language" | "score_set"
 > & {
   qualities: ConfigQualityProfileItem[];
+  quality_definition?: InputConfigProfileQualityDefinition;
   quality_sizes?: InputConfigQualitySize[];
   reset_unmatched_scores?: InputConfigQualityProfile["reset_unmatched_scores"];
 } & Pick<InputConfigQualityProfile, "language" | "score_set">;

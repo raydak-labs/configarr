@@ -6,7 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from "vitest";
@@ -14,7 +14,9 @@ import { DownloadProtocol } from "../../src/__generated__/sonarr/data-contracts"
 import type { IndexerResource as SonarrIndexerResource } from "../../src/__generated__/sonarr-v5/data-contracts";
 import { SonarrClient } from "../../src/clients/sonarr-client";
 import { StandardDelayProfileSync } from "../../src/delayProfiles/delayProfileBase";
+import { interpolateSize } from "../../src/qualityDefinitions/qualityDefinition";
 import { InputConfigDelayProfileSchema } from "../../src/types/config.types";
+import type { TrashQualityDefinition } from "../../src/types/trashguide.types";
 import {
   arrConnection,
   cfAssignBlock,
@@ -816,6 +818,103 @@ describe("sonarr (live)", () => {
     await waitUntil(async () => (await sizes("e2e-size-b"))?.find((item) => item.quality === "WEBDL-1080p")?.preferredSize === 90);
     expect((await sizes("e2e-size-a"))?.find((item) => item.quality === "WEBDL-1080p")?.preferredSize).toBe(60);
     expect((await sizes("e2e-size-default"))?.find((item) => item.quality === "WEBDL-1080p")?.preferredSize).toBe(50);
+  });
+
+  test("per-profile TRaSH quality_definition preset", async () => {
+    const animeTrashId = "387e6278d8e06083d813358762e0ac63";
+    const yaml = (animeQd: Record<string, unknown>) =>
+      mediaConfig("SONARR", {
+        quality_definition: { type: "series" },
+        quality_profiles: [
+          { ...qualityProfile(), name: "e2e-qd-anime", quality_definition: animeQd },
+          { ...qualityProfile(), name: "e2e-qd-series" },
+        ],
+      });
+
+    if (!(await client.supportsProfileQualitySizes())) {
+      const rejected = await syncConfig(yaml({ type: "anime" }));
+      expect(rejected.result.exitCode).not.toBe(0);
+      expect(`${rejected.result.stdout}\n${rejected.result.stderr}`).toContain("Per-profile quality_definition requires Sonarr v5.");
+      return;
+    }
+
+    const sizes = async (name: string) => (await client.getProfileQualitySizes()).find((item) => item.name === name)?.items;
+    const byType = {
+      type: "anime",
+      preferred_ratio: 0.25,
+      qualities: [{ quality: "WEBDL-1080p", max: 500 }],
+    };
+
+    const created = await syncConfig(yaml(byType));
+    assertPipelineSucceeded(created.result, ["SONARR"]);
+
+    const loadTrashQd = (name: string) =>
+      JSON.parse(
+        readFileSync(join(created.workspace.repoPath, "trash-guides/docs/json/sonarr/quality-size", `${name}.json`), "utf8"),
+      ) as TrashQualityDefinition;
+    const animePreset = loadTrashQd("anime");
+    const seriesPreset = loadTrashQd("series");
+    const animeWebdlPreset = animePreset.qualities.find((q) => q.quality === "WEBDL-1080p")!;
+    const animeBlurayPreset = animePreset.qualities.find((q) => q.quality === "Bluray-1080p")!;
+    const seriesWebdlPreset = seriesPreset.qualities.find((q) => q.quality === "WEBDL-1080p")!;
+    const expectedRatioWebdlPreferred = interpolateSize(animeWebdlPreset.min, animeWebdlPreset.max, animeWebdlPreset.preferred, 0.25);
+    const expectedRatioBlurayPreferred = interpolateSize(animeBlurayPreset.min, animeBlurayPreset.max, animeBlurayPreset.preferred, 0.25);
+
+    await waitUntil(async () => (await sizes("e2e-qd-anime"))?.find((item) => item.quality === "WEBDL-1080p")?.maxSize === 500);
+    const animeItems = await sizes("e2e-qd-anime");
+    const seriesItems = await sizes("e2e-qd-series");
+    const animeWebdl = animeItems?.find((item) => item.quality === "WEBDL-1080p");
+    const animeBluray = animeItems?.find((item) => item.quality === "Bluray-1080p");
+    const seriesWebdl = seriesItems?.find((item) => item.quality === "WEBDL-1080p");
+    expect(animeWebdl).toBeDefined();
+    expect(animeBluray).toBeDefined();
+    expect(seriesWebdl).toBeDefined();
+    expect(animeWebdl).toMatchObject({
+      minSize: animeWebdlPreset.min,
+      preferredSize: expectedRatioWebdlPreferred,
+      maxSize: 500,
+    });
+    expect(animeBluray).toMatchObject({
+      minSize: animeBlurayPreset.min,
+      preferredSize: expectedRatioBlurayPreferred,
+      maxSize: animeBlurayPreset.max,
+    });
+    expect(seriesWebdl).toMatchObject({
+      minSize: seriesWebdlPreset.min,
+      preferredSize: seriesWebdlPreset.preferred,
+      maxSize: seriesWebdlPreset.max,
+    });
+
+    const second = await syncConfig(yaml(byType), created.workspace);
+    assertPipelineSucceeded(second.result, ["SONARR"]);
+    assertDiffUpToDate(second.result, ["SONARR"]);
+
+    const byId = {
+      trash_id: animeTrashId,
+      qualities: [{ quality: "WEBDL-1080p", max: 450 }],
+    };
+    const updated = await syncConfig(yaml(byId), created.workspace);
+    assertPipelineSucceeded(updated.result, ["SONARR"]);
+    await waitUntil(async () => (await sizes("e2e-qd-anime"))?.find((item) => item.quality === "WEBDL-1080p")?.maxSize === 450);
+    const updatedAnimeItems = await sizes("e2e-qd-anime");
+    const updatedAnimeWebdl = updatedAnimeItems?.find((item) => item.quality === "WEBDL-1080p");
+    const updatedAnimeBluray = updatedAnimeItems?.find((item) => item.quality === "Bluray-1080p");
+    expect(updatedAnimeWebdl).toBeDefined();
+    expect(updatedAnimeBluray).toBeDefined();
+    expect(updatedAnimeWebdl).toMatchObject({
+      minSize: animeWebdlPreset.min,
+      preferredSize: animeWebdlPreset.preferred,
+      maxSize: 450,
+    });
+    expect(updatedAnimeBluray).toMatchObject({
+      minSize: animeBlurayPreset.min,
+      preferredSize: animeBlurayPreset.preferred,
+      maxSize: animeBlurayPreset.max,
+    });
+
+    const idempotentUpdated = await syncConfig(yaml(byId), created.workspace);
+    assertPipelineSucceeded(idempotentUpdated.result, ["SONARR"]);
+    assertDiffUpToDate(idempotentUpdated.result, ["SONARR"]);
   });
 
   test("quality profile groups keep their server ids across config reorders", async () => {
