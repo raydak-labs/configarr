@@ -1,7 +1,8 @@
 name: Arr E2E
 
-# Optional: run manually from Actions → Arr E2E → Run workflow
 on:
+  pull_request:
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 permissions: {}
@@ -13,27 +14,17 @@ concurrency:
 jobs:
   arr-e2e:
     name: Live *arr e2e
+    # release-please PRs come from github-actions[bot], so their pull_request runs wait for maintainer approval.
+    if: github.event_name == 'workflow_dispatch' || (startsWith(github.head_ref, 'release-please--') && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read
-      statuses: write
-    env:
-      IS_RELEASE_BRANCH: ${{ startsWith(github.ref_name, 'release-please--') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Report pending status
-        if: env.IS_RELEASE_BRANCH == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          gh api "repos/${GITHUB_REPOSITORY}/statuses/${GITHUB_SHA}" \
-            -f state=pending -f context="Arr E2E" -f description="Running" -f target_url="$RUN_URL"
 
       - name: Setup repo tools
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
@@ -96,15 +87,3 @@ jobs:
         if: always()
         working-directory: tests/arr-e2e
         run: docker compose down -v
-
-      - name: Report final status
-        if: always() && env.IS_RELEASE_BRANCH == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          JOB_STATUS: ${{ job.status }}
-        run: |
-          state=failure
-          [ "$JOB_STATUS" = success ] && state=success
-          gh api "repos/${GITHUB_REPOSITORY}/statuses/${GITHUB_SHA}" \
-            -f state="$state" -f context="Arr E2E" -f description="Live *arr e2e: ${state}" -f target_url="$RUN_URL"
