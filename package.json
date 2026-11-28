@@ -41,7 +41,7 @@
     "@types/node": "26.6.10",
     "@vitest/coverage-v8": "5.1.2",
     "esbuild": "0.28.2",
-    "swagger-typescript-api": "13.13.0",
+    "swagger-typescript-api": "13.15.0",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   }
