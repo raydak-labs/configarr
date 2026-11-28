@@ -3,6 +3,7 @@ import type { QualityProfilesClient } from "../clients/capabilities";
 import type { SonarrClient } from "../clients/sonarr-client";
 import type { SonarrProfileQualitySize } from "../clients/sonarr-resource-mapper";
 import type { DiffEntry, FieldChange } from "../diffReport/diffReport.types";
+import { resolveQualityName } from "../qualityDefinitions/qualityDefinition";
 import type { QualityDefinitionShared } from "../qualityDefinitions/qualityDefinition.types";
 import type { ConfigQualityProfile, InputConfigQualitySize } from "../types/config.types";
 import type { TrashQualityDefinitionQuality } from "../types/trashguide.types";
@@ -13,20 +14,6 @@ import { BaseQualityProfileSync } from "./qualityProfileSyncBase";
 
 type SonarrQualityProfileClient = QualityProfilesClient<QualityProfileResource> &
   Pick<SonarrClient, "supportsProfileQualitySizes" | "getProfileQualitySizes" | "updateProfileQualitySizes" | "getQualityDefinitions">;
-
-function resolveQualityName(configuredName: string, definitions: QualityDefinitionShared[]): string | undefined {
-  const matches = new Set(
-    definitions.flatMap((candidate) =>
-      candidate.quality?.name != null && (candidate.quality.name === configuredName || candidate.title === configuredName)
-        ? [candidate.quality.name]
-        : [],
-    ),
-  );
-  if (matches.size > 1) {
-    throw new ConfigValidationError(`Quality selector '${configuredName}' is ambiguous; it matches ${[...matches].join(", ")}.`);
-  }
-  return matches.values().next().value;
-}
 
 export class QualityProfileSonarrSync extends BaseQualityProfileSync<QualityProfileResource> {
   constructor(private readonly sonarrClient: SonarrQualityProfileClient) {

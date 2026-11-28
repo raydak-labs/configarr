@@ -199,6 +199,7 @@ describe("runMediaSyncToQualityProfiles", () => {
     expect(mergeConfigsAndTemplates).toHaveBeenCalledWith({}, {}, "SONARR", {
       supportsProfileQualitySizes: true,
       mediaManagement: syncObjects.mm,
+      qualityDefinitions: [],
     });
   });
 

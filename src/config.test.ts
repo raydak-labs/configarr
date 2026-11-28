@@ -715,6 +715,100 @@ describe("mergeConfigsAndTemplates", () => {
     ).rejects.toThrow("QualityProfile 'BadId': unknown quality_definition trash_id '00000000000000000000000000000000'.");
   });
 
+  test("merges display-title overrides onto preset qualities by resolved quality identity while rejecting intra-list duplicates", async () => {
+    const animeId = "387e6278d8e06083d813358762e0ac63";
+    const animeQd: TrashQualityDefinition = {
+      trash_id: animeId,
+      type: "anime",
+      qualities: [{ quality: "WEBDL-1080p", title: "WEB-DL 1080p", min: 5, preferred: 995, max: 1000 }],
+    };
+    const serverDefinitions = [{ title: "WEB 1080p", quality: { name: "WEBDL-1080p" } }];
+
+    vi.spyOn(reclarrImporter, "loadRecyclarrTemplates").mockReturnValue(new Map());
+    vi.spyOn(localImporter, "loadLocalRecyclarrTemplate").mockReturnValue(new Map());
+    vi.spyOn(trashGuide, "loadQPFromTrash").mockReturnValue(Promise.resolve(new Map()));
+    vi.spyOn(trashGuide, "loadAllQDsFromTrash").mockReturnValue(Promise.resolve(new Map([[animeId, animeQd]])));
+    vi.spyOn(trashGuide, "loadTrashCustomFormatGroups").mockReturnValue(Promise.resolve(new Map()));
+
+    const baseProfile = {
+      name: "Anime",
+      upgrade: { allowed: false },
+      qualities: [{ name: "WEBDL-1080p" }],
+    };
+
+    // Server display title ("WEB 1080p") merges onto preset ("WEBDL-1080p") without creating a duplicate.
+    const mergedWithServerDefs = await mergeConfigsAndTemplates(
+      {},
+      {
+        api_key: "test",
+        base_url: "http://sonarr:8989",
+        quality_profiles: [
+          {
+            ...baseProfile,
+            quality_definition: {
+              type: "anime",
+              qualities: [{ quality: "WEB 1080p", max: 500 }],
+            },
+            quality_sizes: [{ quality: "WEB 1080p", min: 10 }],
+          },
+        ],
+      },
+      "SONARR",
+      { supportsProfileQualitySizes: true, qualityDefinitions: serverDefinitions },
+    );
+    expect(mergedWithServerDefs.config.quality_profiles[0]?.quality_sizes).toEqual([
+      { quality: "WEBDL-1080p", min: 10, preferred: 995, max: 500 },
+    ]);
+
+    // Without server definitions, falls back to TRaSH preset title ("WEB-DL 1080p").
+    const mergedWithTrashTitle = await mergeConfigsAndTemplates(
+      {},
+      {
+        api_key: "test",
+        base_url: "http://sonarr:8989",
+        quality_profiles: [
+          {
+            ...baseProfile,
+            quality_definition: {
+              type: "anime",
+              qualities: [{ quality: "WEB-DL 1080p", max: 450 }],
+            },
+          },
+        ],
+      },
+      "SONARR",
+      { supportsProfileQualitySizes: true },
+    );
+    expect(mergedWithTrashTitle.config.quality_profiles[0]?.quality_sizes).toEqual([
+      { quality: "WEBDL-1080p", min: 5, preferred: 995, max: 450 },
+    ]);
+
+    // Duplicate selectors resolving to the same quality within one input list are still rejected.
+    await expect(
+      mergeConfigsAndTemplates(
+        {},
+        {
+          api_key: "test",
+          base_url: "http://sonarr:8989",
+          quality_profiles: [
+            {
+              ...baseProfile,
+              quality_definition: {
+                type: "anime",
+                qualities: [
+                  { quality: "WEBDL-1080p", min: 0 },
+                  { quality: "WEB 1080p", max: 500 },
+                ],
+              },
+            },
+          ],
+        },
+        "SONARR",
+        { supportsProfileQualitySizes: true, qualityDefinitions: serverDefinitions },
+      ),
+    ).rejects.toThrow("QualityProfile 'Anime': quality 'WEBDL-1080p' is listed more than once in quality_definition.qualities.");
+  });
+
   test("carries instance tags and delete_unmanaged_tags through the merge", async () => {
     // Regression: the merge copies instance keys one by one, and these two were missing, so the
     // block silently did nothing for any config file or template. The e2e caught it; a unit test

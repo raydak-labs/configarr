@@ -4,6 +4,8 @@ import { loadLocalRecyclarrTemplate } from "./local-importer";
 import { logger } from "./logger";
 import type { MediaNamingMapper } from "./mediaManagement/mediaManagement";
 import { mergeNotifications } from "./notifications/mergeNotifications";
+import { resolveQualityName } from "./qualityDefinitions/qualityDefinition";
+import type { QualityDefinitionShared } from "./qualityDefinitions/qualityDefinition.types";
 import { filterInvalidQualityProfiles } from "./qualityProfiles/qualityProfileBase";
 import { loadRecyclarrTemplates } from "./recyclarr-importer";
 import {
@@ -94,16 +96,45 @@ const mergeAndReduceCustomFormats = (cfs: InputConfigCustomFormat[]) => {
   });
 };
 
+type QualityIdentityResolver = (configuredName: string) => string;
+
+function createQualityIdentityResolver(definitions?: QualityDefinitionShared[]): QualityIdentityResolver {
+  if (!definitions?.length) {
+    return (configuredName) => configuredName;
+  }
+  return (configuredName) => resolveQualityName(configuredName, definitions) ?? configuredName;
+}
+
+function indexQualitySizes(
+  sizes: InputConfigQualitySize[] | undefined,
+  resolveIdentity: QualityIdentityResolver,
+  profileName: string,
+  fieldLabel: string,
+): Map<string, InputConfigQualitySize> {
+  const indexed = new Map<string, InputConfigQualitySize>();
+  for (const size of sizes ?? []) {
+    const identity = resolveIdentity(size.quality);
+    if (indexed.has(identity)) {
+      throw new ConfigValidationError(`QualityProfile '${profileName}': quality '${identity}' is listed more than once in ${fieldLabel}.`);
+    }
+    indexed.set(identity, { ...size, quality: identity });
+  }
+  return indexed;
+}
+
 function mergeQualitySizes(
   previous: ConfigQualityProfile["quality_sizes"],
   current: ConfigQualityProfile["quality_sizes"],
+  resolveIdentity: QualityIdentityResolver,
+  profileName: string,
+  fieldLabel: string = "quality_sizes",
 ): ConfigQualityProfile["quality_sizes"] {
   if (previous == null && current == null) {
     return undefined;
   }
-  const merged = new Map((previous ?? []).map((size) => [size.quality, size]));
-  for (const size of current ?? []) {
-    merged.set(size.quality, { ...merged.get(size.quality), ...size });
+  const merged = indexQualitySizes(previous, resolveIdentity, profileName, fieldLabel);
+  for (const [identity, size] of indexQualitySizes(current, resolveIdentity, profileName, fieldLabel)) {
+    merged.set(identity, { ...merged.get(identity), ...size, quality: identity });
   }
   return [...merged.values()];
 }
@@ -111,6 +142,8 @@ function mergeQualitySizes(
 function mergeProfileQualityDefinition(
   previous: InputConfigProfileQualityDefinition | undefined,
   current: InputConfigProfileQualityDefinition | undefined,
+  resolveIdentity: QualityIdentityResolver,
+  profileName: string,
 ): InputConfigProfileQualityDefinition | undefined {
   if (previous == null && current == null) {
     return undefined;
@@ -122,7 +155,13 @@ function mergeProfileQualityDefinition(
     return previous;
   }
   const overridesSource = current.type !== undefined || current.trash_id !== undefined;
-  const mergedQualities = mergeQualitySizes(previous.qualities, current.qualities);
+  const mergedQualities = mergeQualitySizes(
+    previous.qualities,
+    current.qualities,
+    resolveIdentity,
+    profileName,
+    "quality_definition.qualities",
+  );
   return {
     ...(overridesSource ? {} : { type: previous.type, trash_id: previous.trash_id }),
     ...(current.type !== undefined ? { type: current.type } : {}),
@@ -164,6 +203,7 @@ function findTrashQualityDefinition(
 function resolveProfileQualityDefinitions(
   profiles: ConfigQualityProfile[],
   trashQDTemplates: Map<string, TrashQualityDefinition>,
+  qualityDefinitions?: QualityDefinitionShared[],
 ): ConfigQualityProfile[] {
   return profiles.map((profile) => {
     if (profile.quality_definition == null) {
@@ -188,7 +228,13 @@ function resolveProfileQualityDefinitions(
       logger.warn(`QualityProfile '${profile.name}': quality_definition.preferred_ratio has no effect without 'type' or 'trash_id'.`);
     }
 
-    const resolvedSizes = mergeQualitySizes(mergeQualitySizes(presetSizes, qd.qualities), profile.quality_sizes);
+    const effectiveDefinitions: QualityDefinitionShared[] | undefined = qualityDefinitions?.length
+      ? qualityDefinitions
+      : definition?.qualities.map((item) => ({ title: item.title, quality: { name: item.quality } }));
+    const resolveIdentity = createQualityIdentityResolver(effectiveDefinitions);
+
+    const presetWithQualities = mergeQualitySizes(presetSizes, qd.qualities, resolveIdentity, profile.name, "quality_definition.qualities");
+    const resolvedSizes = mergeQualitySizes(presetWithQualities, profile.quality_sizes, resolveIdentity, profile.name, "quality_sizes");
     const { quality_definition: _resolved, ...rest } = profile;
     return resolvedSizes == null ? rest : { ...rest, quality_sizes: resolvedSizes };
   });
@@ -199,7 +245,11 @@ export const mergeConfigsAndTemplates = async (
   globalConfig: InputConfigSchema,
   instanceConfig: InputConfigArrInstance,
   arrType: ArrType,
-  options: { supportsProfileQualitySizes?: boolean; mediaManagement?: MediaNamingMapper } = {},
+  options: {
+    supportsProfileQualitySizes?: boolean;
+    mediaManagement?: MediaNamingMapper;
+    qualityDefinitions?: QualityDefinitionShared[];
+  } = {},
 ): Promise<{ config: MergedConfigInstance }> => {
   const localTemplateMap = loadLocalRecyclarrTemplate(arrType);
   let recyclarrTemplateMap: Map<string, MappedTemplates> = new Map();
@@ -444,6 +494,8 @@ export const mergeConfigsAndTemplates = async (
     }
   }
 
+  const resolveProfileQualityIdentity = createQualityIdentityResolver(options.qualityDefinitions);
+
   const recyclarrProfilesMerged = mergedTemplates.quality_profiles.reduce<Map<string, ConfigQualityProfile>>((p, c) => {
     const profile = p.get(c.name);
 
@@ -453,8 +505,13 @@ export const mergeConfigsAndTemplates = async (
       p.set(c.name, {
         ...profile,
         ...c,
-        quality_definition: mergeProfileQualityDefinition(profile.quality_definition, c.quality_definition),
-        quality_sizes: mergeQualitySizes(profile.quality_sizes, c.quality_sizes),
+        quality_definition: mergeProfileQualityDefinition(
+          profile.quality_definition,
+          c.quality_definition,
+          resolveProfileQualityIdentity,
+          c.name,
+        ),
+        quality_sizes: mergeQualitySizes(profile.quality_sizes, c.quality_sizes, resolveProfileQualityIdentity, c.name),
         reset_unmatched_scores: {
           enabled: c.reset_unmatched_scores?.enabled ?? profile.reset_unmatched_scores?.enabled ?? true,
           except: c.reset_unmatched_scores?.except ?? profile.reset_unmatched_scores?.except,
@@ -474,7 +531,11 @@ export const mergeConfigsAndTemplates = async (
   mergedTemplates.quality_profiles = filterInvalidQualityProfiles(mergedTemplates.quality_profiles);
 
   if (supportsProfileQualitySizes) {
-    mergedTemplates.quality_profiles = resolveProfileQualityDefinitions(mergedTemplates.quality_profiles, trashQDTemplates);
+    mergedTemplates.quality_profiles = resolveProfileQualityDefinitions(
+      mergedTemplates.quality_profiles,
+      trashQDTemplates,
+      options.qualityDefinitions,
+    );
   }
 
   if (instanceConfig.metadata_profiles) {

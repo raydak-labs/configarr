@@ -252,6 +252,7 @@ export const runMediaSyncToQualityProfiles = async <T extends MediaArrType>(
   const { config } = await mergeConfigsAndTemplates(globalConfig, instanceConfig, arrType, {
     supportsProfileQualitySizes,
     mediaManagement: syncs.mm,
+    qualityDefinitions: serverQD,
   });
   // A template can set media_type, so rebuild the media-dependent syncs from the merged value.
   if (args.mediaSyncs) Object.assign(syncs, args.mediaSyncs(config.media_type));
