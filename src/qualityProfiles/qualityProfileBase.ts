@@ -1,9 +1,9 @@
-import type { CFProcessing } from "../customFormats/customFormat.types";
+import type { CFProcessing, ConfigarrCF } from "../customFormats/customFormat.types";
 import type { DiffEntry, FieldChange } from "../diffReport/diffReport.types";
 import { getEnvs } from "../env";
 import { logger } from "../logger";
 import type { MediaArrType } from "../types/common.types";
-import type { ConfigQualityProfile, MergedConfigInstance } from "../types/config.types";
+import type { ConfigCustomFormat, ConfigQualityProfile, MergedConfigInstance } from "../types/config.types";
 import type { TrashCFConflict } from "../types/trashguide.types";
 import { ANY_LANGUAGE_NAME } from "../util";
 import { ConfigValidationError, warnOrThrowConfig } from "../validation";
@@ -141,27 +141,29 @@ export const mapQualityProfiles = ({ carrIdMapping }: CFProcessing, { custom_for
 
         cfScore.name = carr.carrConfig.name;
 
-        const profileScoreConfig = defaultScoringMap.get(profile.name);
-
-        let score_set: number | undefined;
-
-        if (profileScoreConfig && profileScoreConfig.score_set) {
-          score_set = carr.carrConfig.configarr_scores?.[profileScoreConfig.score_set];
-        }
-
-        // If use_default_score is explicitly set to true, use the TRaSH Guide default score
-        // This overrides any explicit score set by groups or templates
-        if (profile.use_default_score === true) {
-          cfScore.score = carr.carrConfig.configarr_scores?.default;
-        } else {
-          // Normal score resolution: explicit score > score_set > default
-          cfScore.score = profile.score ?? score_set ?? carr.carrConfig.configarr_scores?.default;
-        }
+        cfScore.score = resolveCFScore(carr.carrConfig, profile, defaultScoringMap.get(profile.name)?.score_set);
       }
     }
   }
 
   return profileScores;
+};
+
+type ScoreAssignment = NonNullable<ConfigCustomFormat["assign_scores_to"]>[number];
+
+/** Order: use_default_score > explicit score > profile score_set > TRaSH default. */
+const resolveCFScore = (
+  carrConfig: ConfigarrCF,
+  assignment: ScoreAssignment,
+  scoreSet: ConfigQualityProfile["score_set"],
+): number | undefined => {
+  const scores = carrConfig.configarr_scores;
+
+  if (assignment.use_default_score === true) {
+    return scores?.default;
+  }
+
+  return assignment.score ?? (scoreSet ? scores?.[scoreSet] : undefined) ?? scores?.default;
 };
 
 export function qualityProfilesToDiffEntries<T extends QualityProfileShared>(
