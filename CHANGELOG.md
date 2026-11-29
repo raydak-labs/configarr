@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.41.1](https://github.com/raydak-labs/configarr/compare/v1.41.0...v1.41.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **quality-profiles:** only warn on TRaSH conflicts with non-zero scores ([a4c72e4](https://github.com/raydak-labs/configarr/commit/a4c72e4c37c2bf8c9082ea5aacf71a64464b94c1))
+
+
+### (internal) Refactorings
+
+* **quality-profiles:** extract custom format score resolution ([fae19fc](https://github.com/raydak-labs/configarr/commit/fae19fcabf82784ab7e7364b435dcb525431544c))
+
 ## [1.41.0](https://github.com/raydak-labs/configarr/compare/v1.40.0...v1.41.0) (2026-11-28)
 
 
