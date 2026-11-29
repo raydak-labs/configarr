@@ -218,7 +218,7 @@ export const getUnmanagedQualityProfiles = <T extends QualityProfileShared>(serv
 };
 
 /**
- * Detects and warns about mutually exclusive custom formats in quality profiles.
+ * Warns when a quality profile gives a non-zero score to 2+ custom formats TRaSH marks as mutually exclusive.
  *
  * @param cfMap - The CF mapping containing carrIdMapping for name resolution
  * @param config - Merged config instance with custom_formats and quality_profiles
@@ -233,8 +233,8 @@ export const checkForConflictingCFs = (
     return;
   }
 
-  // Build quality profile -> Set<trash_id> mapping from merged config
-  const profileToTrashIds = new Map<string, Set<string>>();
+  const scoreSets = new Map(config.quality_profiles.map((qp) => [qp.name, qp.score_set]));
+  const profileToTrashIdScores = new Map<string, Map<string, number | undefined>>();
 
   for (const { trash_ids, assign_scores_to } of config.custom_formats) {
     if (!trash_ids || !assign_scores_to) {
@@ -242,26 +242,29 @@ export const checkForConflictingCFs = (
     }
 
     for (const profile of assign_scores_to) {
-      let profileSet = profileToTrashIds.get(profile.name);
+      let trashIdScores = profileToTrashIdScores.get(profile.name);
 
-      if (!profileSet) {
-        profileSet = new Set();
-        profileToTrashIds.set(profile.name, profileSet);
+      if (!trashIdScores) {
+        trashIdScores = new Map();
+        profileToTrashIdScores.set(profile.name, trashIdScores);
       }
 
       for (const trashId of trash_ids) {
-        profileSet.add(trashId);
+        const carr = cfMap.carrIdMapping.get(trashId);
+
+        if (carr) {
+          trashIdScores.set(trashId, resolveCFScore(carr.carrConfig, profile, scoreSets.get(profile.name)));
+        }
       }
     }
   }
 
-  // For each conflict group, find profiles containing 2+ conflicting CFs
   for (const conflict of conflicts) {
     const { trash_id: conflictId, name: conflictName, custom_formats: conflictingCFs } = conflict;
 
-    for (const [profileName, profileTrashIds] of profileToTrashIds.entries()) {
-      // Find how many CFs from this conflict group are in the profile
-      const matchedCFs = conflictingCFs.filter((cf) => profileTrashIds.has(cf.trash_id));
+    for (const [profileName, trashIdScores] of profileToTrashIdScores.entries()) {
+      // A CF scored 0 (or unset, which syncs as 0) does not affect the profile, so it cannot conflict.
+      const matchedCFs = conflictingCFs.filter((cf) => (trashIdScores.get(cf.trash_id) ?? 0) !== 0);
 
       if (matchedCFs.length >= 2) {
         // Resolve display names: TRaSH conflicts first, then carrIdMapping, then raw id

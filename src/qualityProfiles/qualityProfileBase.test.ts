@@ -1196,7 +1196,7 @@ describe("qualityProfileBase", () => {
         custom_formats: [
           {
             trash_ids: ["cf1-id", "cf2-id"],
-            assign_scores_to: [{ name: "profile1" }],
+            assign_scores_to: [{ name: "profile1", score: -10000 }],
           },
         ],
         customFormatDefinitions: [],
@@ -1223,6 +1223,85 @@ describe("qualityProfileBase", () => {
       expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("QualityProfile 'profile1'"));
       expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("Conflicting CustomFormats detected [SDR, SDR (no WEBDL)]"));
       expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("conflict group 'SDR Conflict'"));
+    });
+
+    const sdrCarrIdMapping = (scores?: { cf1?: number; cf2?: number }) =>
+      new Map([
+        ["cf1-id", { carrConfig: { configarr_id: "cf1-id", name: "SDR", configarr_scores: { default: scores?.cf1 } }, requestConfig: {} }],
+        [
+          "cf2-id",
+          { carrConfig: { configarr_id: "cf2-id", name: "SDR (no WEBDL)", configarr_scores: { default: scores?.cf2 } }, requestConfig: {} },
+        ],
+      ]);
+
+    const sdrConflicts = [
+      {
+        trash_id: "sdr-conflict",
+        name: "SDR Conflict",
+        custom_formats: [
+          { trash_id: "cf1-id", name: "SDR" },
+          { trash_id: "cf2-id", name: "SDR (no WEBDL)" },
+        ],
+      },
+    ];
+
+    const profileConfig = (custom_formats: MergedConfigInstance["custom_formats"]): MergedConfigInstance => ({
+      quality_profiles: [
+        {
+          name: "profile1",
+          min_format_score: 0,
+          qualities: [],
+          quality_sort: "top",
+          upgrade: { allowed: true, until_quality: "HDTV-1080p", until_score: 1000 },
+          score_set: "default",
+        },
+      ],
+      custom_formats,
+      customFormatDefinitions: [],
+      media_management: {},
+      media_naming: {},
+    });
+
+    const warnCalls = (carrIdMapping: CFProcessing["carrIdMapping"], config: MergedConfigInstance) => {
+      const logSpy = vi.spyOn(log.logger, "warn").mockImplementation(() => {});
+      checkForConflictingCFs({ carrIdMapping, cfNameToCarrConfig: new Map() }, config, sdrConflicts);
+      return logSpy.mock.calls;
+    };
+
+    test("should not warn when one conflicting CF is scored 0", () => {
+      const config = profileConfig([
+        { trash_ids: ["cf1-id"], assign_scores_to: [{ name: "profile1", score: -10000 }] },
+        { trash_ids: ["cf2-id"], assign_scores_to: [{ name: "profile1", score: 0 }] },
+      ]);
+
+      expect(warnCalls(sdrCarrIdMapping(), config)).toHaveLength(0);
+    });
+
+    test("should not warn when conflicting CFs have no explicit score and no TRaSH default", () => {
+      const config = profileConfig([{ trash_ids: ["cf1-id", "cf2-id"], assign_scores_to: [{ name: "profile1" }] }]);
+
+      expect(warnCalls(sdrCarrIdMapping(), config)).toHaveLength(0);
+    });
+
+    test("should warn when conflicting CFs get non-zero TRaSH default scores", () => {
+      const config = profileConfig([{ trash_ids: ["cf1-id", "cf2-id"], assign_scores_to: [{ name: "profile1" }] }]);
+
+      expect(warnCalls(sdrCarrIdMapping({ cf1: -10000, cf2: -10000 }), config)).toHaveLength(1);
+    });
+
+    test("should not warn when a later assignment overrides a conflicting CF to 0", () => {
+      const config = profileConfig([
+        { trash_ids: ["cf1-id", "cf2-id"], assign_scores_to: [{ name: "profile1" }] },
+        { trash_ids: ["cf2-id"], assign_scores_to: [{ name: "profile1", score: 0 }] },
+      ]);
+
+      expect(warnCalls(sdrCarrIdMapping({ cf1: -10000, cf2: -10000 }), config)).toHaveLength(0);
+    });
+
+    test("should not warn for conflicting ids unknown to the CF mapping", () => {
+      const config = profileConfig([{ trash_ids: ["cf1-id", "cf2-id"], assign_scores_to: [{ name: "profile1", score: -10000 }] }]);
+
+      expect(warnCalls(new Map(), config)).toHaveLength(0);
     });
 
     test("should not warn when conflicting ids are split across different quality profiles", () => {
@@ -1276,11 +1355,11 @@ describe("qualityProfileBase", () => {
         custom_formats: [
           {
             trash_ids: ["cf1-id"],
-            assign_scores_to: [{ name: "profile1" }],
+            assign_scores_to: [{ name: "profile1", score: -10000 }],
           },
           {
             trash_ids: ["cf2-id"],
-            assign_scores_to: [{ name: "profile2" }],
+            assign_scores_to: [{ name: "profile2", score: -10000 }],
           },
         ],
         customFormatDefinitions: [],
@@ -1339,7 +1418,7 @@ describe("qualityProfileBase", () => {
         custom_formats: [
           {
             trash_ids: ["cf1-id"],
-            assign_scores_to: [{ name: "profile1" }],
+            assign_scores_to: [{ name: "profile1", score: -10000 }],
           },
         ],
         customFormatDefinitions: [],
@@ -1366,7 +1445,10 @@ describe("qualityProfileBase", () => {
     });
 
     test("warning uses fallback name/id if lookup data incomplete", () => {
-      const carrIdMapping = new Map(); // Empty - no name lookup
+      const carrIdMapping = new Map([
+        ["cf1-id", { carrConfig: { configarr_id: "cf1-id", name: "" }, requestConfig: {} }],
+        ["cf2-id", { carrConfig: { configarr_id: "cf2-id", name: "" }, requestConfig: {} }],
+      ]);
       const cfMap: CFProcessing = {
         carrIdMapping,
         cfNameToCarrConfig: new Map(),
@@ -1386,7 +1468,7 @@ describe("qualityProfileBase", () => {
         custom_formats: [
           {
             trash_ids: ["cf1-id", "cf2-id"],
-            assign_scores_to: [{ name: "profile1" }],
+            assign_scores_to: [{ name: "profile1", score: -10000 }],
           },
         ],
         customFormatDefinitions: [],
@@ -1435,7 +1517,7 @@ describe("qualityProfileBase", () => {
         custom_formats: [
           {
             trash_ids: ["cf1-id", "cf2-id"],
-            assign_scores_to: [{ name: "profile1" }],
+            assign_scores_to: [{ name: "profile1", score: -10000 }],
           },
         ],
         customFormatDefinitions: [],
