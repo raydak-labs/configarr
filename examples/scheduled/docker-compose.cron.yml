@@ -1,6 +1,6 @@
 services:
   configarr:
-    image: ghcr.io/raydak-labs/configarr:latest@sha256:f8f9f67ef4efda44c661d2d51defab9048087628ed3aa9eed4c9dcdb35c36ad3
+    image: ghcr.io/raydak-labs/configarr:latest@sha256:7dcce2a8517f4f9424ce7e198cfd9e3e3779ce499127b8f56668b00f885b9120
     networks:
       - configarr-full
     volumes:
@@ -10,7 +10,7 @@ services:
       #- ${CONFIGARR_FULL_PATH:?"missing"}/templates:/app/templates
 
   configarr-run:
-    image: ghcr.io/raydak-labs/configarr:latest@sha256:f8f9f67ef4efda44c661d2d51defab9048087628ed3aa9eed4c9dcdb35c36ad3
+    image: ghcr.io/raydak-labs/configarr:latest@sha256:7dcce2a8517f4f9424ce7e198cfd9e3e3779ce499127b8f56668b00f885b9120
     networks:
       - configarr-full
     volumes:
@@ -20,7 +20,7 @@ services:
       #- ${CONFIGARR_FULL_PATH:?"missing"}/templates:/app/templates
 
   cron:
-    image: blackdark93/dockerfiles-cron-dind:main@sha256:3abdd903da01440eafa8969d78cdd87de770c9653421f63ff97b7cbe7d479580
+    image: blackdark93/dockerfiles-cron-dind:main@sha256:f50b9549dfcee6e89f4d05ac95ca4276d214845759a2572d17d093e12d22516f
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ${CONFIGARR_FULL_PATH:?"missing"}/cron:/app/schedules:ro
