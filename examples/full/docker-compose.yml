@@ -62,7 +62,7 @@ services:
 
   # Radarr v7 develop (7.0.0.10815), same pin as the e2e suite. Isolated from the v6 database.
   radarr-v7:
-    image: lscr.io/linuxserver/radarr:develop-7.1.0.10948-ls279@sha256:dd3ae013d7fd31ab34675938f6bf60d1a5507e8d0816ae08cae1443c8cbdef76
+    image: lscr.io/linuxserver/radarr:develop-7.1.0.10948-ls280@sha256:1210de7cc6afd3df1865badaee6bf8a906afe78839d7cae2fb1e6d7e3eb55f8b
     networks:
       - configarr-full
     environment:
