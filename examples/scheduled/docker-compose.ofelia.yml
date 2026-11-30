@@ -1,7 +1,7 @@
 services:
   configarr:
     container_name: configarr-reused
-    image: ghcr.io/raydak-labs/configarr:latest@sha256:f8f9f67ef4efda44c661d2d51defab9048087628ed3aa9eed4c9dcdb35c36ad3
+    image: ghcr.io/raydak-labs/configarr:latest@sha256:7dcce2a8517f4f9424ce7e198cfd9e3e3779ce499127b8f56668b00f885b9120
     networks:
       - configarr-full
     volumes:
