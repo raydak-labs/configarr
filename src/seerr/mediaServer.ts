@@ -3,6 +3,7 @@ import { httpStatus } from "../clients/connection";
 import type { SeerrJellyfinSettings } from "../clients/seerr-client";
 import type { DiffEntry } from "../diffReport/diffReport.types";
 import { logger } from "../logger";
+import { splitUrl } from "./arrServerMapper";
 import { diffListed } from "./mainSettings";
 import type { MediaServerConfig } from "./mediaServer.types";
 
@@ -29,13 +30,12 @@ const skipped = (error: string): MediaServerResult => {
 
 /** The writable Jellyfin/Emby settings `config` sets; an omitted `api_key`/`external_url` keeps the current value. */
 const desiredSettings = (config: MediaServerConfig): Record<string, unknown> => {
-  const url = new URL(config.url);
-  const useSsl = url.protocol === "https:";
+  const { hostname, port, useSsl, baseUrl } = splitUrl(config.url);
   return {
-    ip: url.hostname,
-    port: url.port ? Number(url.port) : useSsl ? 443 : 80,
+    ip: hostname,
+    port,
     useSsl,
-    urlBase: url.pathname.replace(/\/+$/, ""),
+    urlBase: baseUrl,
     ...(config.external_url !== undefined && { externalHostname: config.external_url }),
     ...(config.api_key !== undefined && { apiKey: config.api_key }),
     ...config.passthrough,
