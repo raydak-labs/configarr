@@ -1,5 +1,6 @@
 import { errorMessage } from "../clients/connection";
 import type { SeerrArrServerApi, SeerrArrTestResult, SeerrRadarrSettings, SeerrSonarrSettings } from "../clients/seerr-client";
+import type { DiffEntry } from "../diffReport/diffReport.types";
 import {
   type DesiredRadarrServer,
   type DesiredSonarrServer,
@@ -14,17 +15,19 @@ import { diffListed, type SeerrFeatureResult } from "./seerrDiff";
 type ServerConfig = { name: string; url: string; api_key: string };
 type ServerList<Config> = { data?: Config[]; delete_unmanaged?: { enabled: boolean; ignore?: string[] } };
 
-/** What differs between Radarr and Sonarr servers; the sync itself is shared. */
+/**
+ * What differs between Radarr and Sonarr servers; the sync itself is shared.
+ * A record instead of the `<feature>Base.ts` class pattern: both apps live on one Seerr client and differ only in data.
+ */
 type ArrServerApp<Config, Desired, Server> = {
   label: "Radarr" | "Sonarr";
   resourceType: "SeerrRadarrServer" | "SeerrSonarrServer";
   toServer(config: Config, choices: SeerrArrTestResult): MapResult<Desired>;
   /** Fills the keys Seerr requires on create that the config may leave out. */
   forCreate(desired: Desired): Server;
-  /** PUT replaces the server, so unlisted keys go back as Seerr has them. `id` travels in the path only. */
-  forUpdate(current: Server, desired: Desired): Server;
 };
 
+/** PUT replaces the server, so unlisted keys go back as Seerr has them. `id` travels in the path only. */
 const overlay = <Server extends { id?: number }, Desired>({ id: _id, ...current }: Server, desired: Desired) => ({
   ...current,
   ...desired,
@@ -39,6 +42,59 @@ const lostDefaults = (label: string, before: DefaultFlags[], after: DefaultFlags
     if (!hasDefault(before) || hasDefault(after)) return [];
     return [`No default ${is4k ? "4K" : "non-4K"} ${label} server; requests will not be sent.`];
   });
+
+/** One configured server's sync: its diff entry, its error, and what Seerr holds for it once the write lands. */
+type ServerOutcome = { entry?: DiffEntry; error?: string; lands?: { replaces: object; flags: DefaultFlags } };
+
+async function syncServer<
+  Config extends ServerConfig,
+  Desired extends Record<string, unknown>,
+  Server extends { id?: number; name: string } & DefaultFlags,
+>(
+  api: SeerrArrServerApi<Server>,
+  app: ArrServerApp<Config, Desired, Server>,
+  config: Config,
+  existing: Server[],
+  dryRun: boolean,
+): Promise<ServerOutcome> {
+  const failure = (reason: string): string => `${app.label} server '${config.name}': ${reason}`;
+
+  const matches = existing.filter((server) => server.name === config.name);
+  if (matches.length > 1) {
+    return { error: failure(`${matches.length} Seerr servers have this name; rename or remove the extras in Seerr.`) };
+  }
+
+  let choices: SeerrArrTestResult;
+  try {
+    choices = await api.test(toConnection(config));
+  } catch (error: unknown) {
+    return { error: failure(`Seerr could not connect (${errorMessage(error)})`) };
+  }
+
+  const mapped = app.toServer(config, choices);
+  if (!mapped.ok) return { error: failure(mapped.error) };
+
+  const match = matches[0];
+  if (match === undefined) {
+    const entry: DiffEntry = { resourceType: app.resourceType, name: config.name, action: "create" };
+    try {
+      if (!dryRun) await api.create(app.forCreate(mapped.value));
+    } catch (error: unknown) {
+      return { entry, error: failure(`Seerr rejected the create (${errorMessage(error)})`) };
+    }
+    return { entry, lands: { replaces: mapped.value, flags: mapped.value } };
+  }
+
+  const fieldChanges = diffListed(match, mapped.value);
+  if (fieldChanges.length === 0 || match.id === undefined) return {};
+  const entry: DiffEntry = { resourceType: app.resourceType, name: config.name, action: "update", fieldChanges };
+  try {
+    if (!dryRun) await api.update(match.id, overlay(match, mapped.value));
+  } catch (error: unknown) {
+    return { entry, error: failure(`Seerr rejected the update (${errorMessage(error)})`) };
+  }
+  return { entry, lands: { replaces: match, flags: { ...match, ...mapped.value } } };
+}
 
 /**
  * Create or update each configured server, matched to Seerr's servers by name. A server that cannot
@@ -61,45 +117,10 @@ async function syncArrServers<
   const after = new Map<object, DefaultFlags>(existing.map((server) => [server, server]));
 
   for (const config of configs) {
-    const fail = (reason: string) => result.errors.push(`${app.label} server '${config.name}': ${reason}`);
-
-    const matches = existing.filter((server) => server.name === config.name);
-    if (matches.length > 1) {
-      fail(`${matches.length} Seerr servers have this name; rename or remove the extras in Seerr.`);
-      continue;
-    }
-
-    let choices: SeerrArrTestResult;
-    try {
-      choices = await api.test(toConnection(config));
-    } catch (error: unknown) {
-      fail(`Seerr could not connect (${errorMessage(error)})`);
-      continue;
-    }
-
-    const mapped = app.toServer(config, choices);
-    if (!mapped.ok) {
-      fail(mapped.error);
-      continue;
-    }
-
-    const match = matches[0];
-    try {
-      if (match === undefined) {
-        result.entries.push({ resourceType: app.resourceType, name: config.name, action: "create" });
-        if (!dryRun) await api.create(app.forCreate(mapped.value));
-        after.set(mapped.value, mapped.value);
-        continue;
-      }
-
-      const fieldChanges = diffListed(match, mapped.value);
-      if (fieldChanges.length === 0 || match.id === undefined) continue;
-      result.entries.push({ resourceType: app.resourceType, name: config.name, action: "update", fieldChanges });
-      if (!dryRun) await api.update(match.id, app.forUpdate(match, mapped.value));
-      after.set(match, { ...match, ...mapped.value });
-    } catch (error: unknown) {
-      fail(`Seerr rejected the ${match === undefined ? "create" : "update"} (${errorMessage(error)})`);
-    }
+    const outcome = await syncServer(api, app, config, existing, dryRun);
+    if (outcome.entry) result.entries.push(outcome.entry);
+    if (outcome.error) result.errors.push(outcome.error);
+    if (outcome.lands) after.set(outcome.lands.replaces, outcome.lands.flags);
   }
 
   if (list.delete_unmanaged?.enabled) {
@@ -146,7 +167,6 @@ const RADARR: ArrServerApp<SeerrRadarrServerConfig, DesiredRadarrServer, SeerrRa
   resourceType: "SeerrRadarrServer",
   toServer: toSeerrRadarrServer,
   forCreate: (desired) => ({ ...desired, minimumAvailability: desired.minimumAvailability ?? "released" }),
-  forUpdate: overlay,
 };
 
 const SONARR: ArrServerApp<SeerrSonarrServerConfig, DesiredSonarrServer, SeerrSonarrSettings> = {
@@ -154,7 +174,6 @@ const SONARR: ArrServerApp<SeerrSonarrServerConfig, DesiredSonarrServer, SeerrSo
   resourceType: "SeerrSonarrServer",
   toServer: toSeerrSonarrServer,
   forCreate: (desired) => ({ ...desired, enableSeasonFolders: desired.enableSeasonFolders ?? false }),
-  forUpdate: overlay,
 };
 
 export const syncRadarrServers = (api: SeerrArrServerApi<SeerrRadarrSettings>, list: SeerrRadarrServers, dryRun: boolean) =>

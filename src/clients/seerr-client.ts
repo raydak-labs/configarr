@@ -58,7 +58,7 @@ export type SeerrArrServerApi<Server> = {
   test(connection: SeerrArrConnection): Promise<SeerrArrTestResult>;
   create(server: Server): Promise<unknown>;
   /** PUT replaces the whole server. */
-  update(id: number, server: Server): Promise<unknown>;
+  update(id: number, server: Omit<Server, "id">): Promise<unknown>;
   delete(id: number): Promise<unknown>;
 };
 
