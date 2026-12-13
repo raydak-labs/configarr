@@ -14,6 +14,7 @@ const OPENAPI_SPECS = {
   chaptarr: "https://raw.githubusercontent.com/Chaptarr/chaptarr/v0.9.1000/src/Chaptarr.Api.V1/openapi.json",
   lidarr: "https://raw.githubusercontent.com/lidarr/Lidarr/develop/src/Lidarr.Api.V1/openapi.json",
   prowlarr: "https://raw.githubusercontent.com/Prowlarr/Prowlarr/develop/src/Prowlarr.Api.V1/openapi.json",
+  seerr: "https://raw.githubusercontent.com/seerr-team/seerr/v3.5.2/seerr-api.yml",
 } as const;
 
 type AppName = keyof typeof OPENAPI_SPECS;
