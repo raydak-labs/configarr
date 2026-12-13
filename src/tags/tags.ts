@@ -1,5 +1,6 @@
 import type { ServerCache } from "../cache";
 import type { TagsClient } from "../clients/capabilities";
+import { httpStatus } from "../clients/connection";
 import { getEnvs } from "../env";
 import { logger } from "../logger";
 import type { DeleteUnmanagedTagsOptions, EnsureTagsResult, Tag, TagResolveOptions, TagSyncResult } from "./tag.types";
@@ -154,23 +155,8 @@ export const ensureTags = async (
   return { ids, created, missing: toCreate };
 };
 
-/** 409 = tag still referenced. The status sits on `cause`, not the error ky-client rethrows. */
-const isInUseError = (error: unknown): boolean => {
-  const seen = new Set<unknown>();
-  let current: unknown = error;
-
-  while (current != null && typeof current === "object" && !seen.has(current)) {
-    seen.add(current);
-    const candidate = current as { response?: { status?: number }; status?: number; cause?: unknown };
-    const status = candidate.response?.status ?? candidate.status;
-    if (typeof status === "number") {
-      return status === 409;
-    }
-    current = candidate.cause;
-  }
-
-  return false;
-};
+/** 409 = tag still referenced. */
+const isInUseError = (error: unknown): boolean => httpStatus(error) === 409;
 
 /** Prunes tags outside `keep`. A mid-run failure throws TagDeletionError with the partial result. */
 const deleteUnmanagedTags = async (
