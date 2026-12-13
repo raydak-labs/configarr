@@ -40,7 +40,7 @@ const fakeApi = <Server>(servers: Server[]) => ({
 
 const radarrData = (...servers: Record<string, unknown>[]) =>
   SeerrRadarrServersSchema.parse({
-    data: servers.map((extra) => ({
+    data: (servers.length > 0 ? servers : [{}]).map((extra) => ({
       name: "Radarr",
       url: "http://radarr:7878",
       api_key: "key",
