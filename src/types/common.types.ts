@@ -41,9 +41,9 @@ export type MappedTemplates = Partial<
 
 export type MappedMergedTemplates = MappedTemplates & Required<Pick<MappedTemplates, "custom_formats" | "quality_profiles">>;
 
-export const ArrTypeConst = ["RADARR", "SONARR", "WHISPARR", "READARR", "CHAPTARR", "LIDARR", "PROWLARR"] as const;
+export const ArrTypeConst = ["RADARR", "SONARR", "WHISPARR", "READARR", "CHAPTARR", "LIDARR", "PROWLARR", "SEERR"] as const;
 export type ArrType = (typeof ArrTypeConst)[number];
-export type MediaArrType = Exclude<ArrType, "PROWLARR">;
+export type MediaArrType = Exclude<ArrType, "PROWLARR" | "SEERR">;
 
 export type QualityDefinitionsSonarr = "anime" | "series" | "custom";
 export type QualityDefinitionsRadarr = "movie" | "sqp-streaming" | "sqp-uhd" | "custom";

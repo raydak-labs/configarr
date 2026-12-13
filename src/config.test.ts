@@ -246,6 +246,33 @@ prowlarr:
   });
 });
 
+describe("seerr config", () => {
+  test("parses a seerr instance and its enabled flag", () => {
+    const parsed = InputConfigSchemaSchema.parse(
+      yaml.parse(`
+seerrEnabled: false
+seerr:
+  main:
+    base_url: http://seerr:5055
+    api_key: test
+`),
+    );
+
+    expect(parsed.seerrEnabled).toBe(false);
+    expect(parsed.seerr?.main).toEqual({ base_url: "http://seerr:5055", api_key: "test" });
+  });
+
+  test("rejects a seerr instance without an api_key", () => {
+    expect(() => InputConfigSchemaSchema.parse(yaml.parse("seerr:\n  main:\n    base_url: http://seerr:5055\n"))).toThrow();
+  });
+
+  test("transformConfig passes seerr through untouched", () => {
+    const cfg = InputConfigSchemaSchema.parse(yaml.parse("seerr:\n  main:\n    base_url: http://seerr:5055\n    api_key: test\n"));
+
+    expect(transformConfig(cfg).seerr).toEqual(cfg.seerr);
+  });
+});
+
 describe("media instance tags", () => {
   test("parses the media `tags` and `delete_unmanaged_tags` block", () => {
     const parsed = InputConfigSchemaSchema.parse(

@@ -1,15 +1,17 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { configureApi } from "./clients/client";
 import { logger } from "./logger";
 import { run } from "./run";
 
 const sonarrRun = vi.hoisted(() => vi.fn());
+const seerrRun = vi.hoisted(() => vi.fn());
+const config = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 
 vi.mock("./env", () => ({
   getBuildInfo: () => ({ buildTime: "", githubRunId: "", githubSha: "" }),
   getEnvs: () => ({ CONFIGARR_VERSION: "test", DRY_RUN: false }),
 }));
-vi.mock("./config", () => ({ getConfig: () => ({ sonarrEnabled: 0 }) }));
+vi.mock("./config", () => ({ getConfig: () => config.current }));
 vi.mock("./recyclarr-importer", () => ({ cloneRecyclarrTemplateRepo: vi.fn() }));
 vi.mock("./trash-guide", () => ({ cloneTrashRepo: vi.fn() }));
 vi.mock("./clients/client", () => ({ configureApi: vi.fn(), unsetApi: vi.fn() }));
@@ -65,12 +67,58 @@ vi.mock("./arr/prowlarrSyncer", () => ({
   },
 }));
 
+vi.mock("./seerr/seerrSyncer", () => ({
+  SeerrSyncer: class {
+    run = seerrRun;
+  },
+}));
+
+const seerrConfig = { seerr: { main: { base_url: "http://seerr:5055", api_key: "key" } } };
+
 describe("run", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    config.current = { sonarrEnabled: 0 };
+  });
+
   it("does not run Sonarr when sonarrEnabled is falsy zero", async () => {
     await run();
 
     expect(logger.debug).toHaveBeenCalledWith("SONARR disabled in config");
     expect(sonarrRun).not.toHaveBeenCalled();
     expect(configureApi).not.toHaveBeenCalled();
+  });
+
+  it("skips Seerr when seerrEnabled is false", async () => {
+    config.current = { ...seerrConfig, seerrEnabled: false };
+
+    await run();
+
+    expect(logger.debug).toHaveBeenCalledWith("SEERR disabled in config");
+    expect(seerrRun).not.toHaveBeenCalled();
+  });
+
+  it("counts a Seerr instance with value errors as failed and logs each error", async () => {
+    config.current = seerrConfig;
+    seerrRun.mockResolvedValue({
+      report: { arrType: "SEERR", instanceName: "main", entries: [] },
+      errors: ["Seerr must be set up before configarr can manage it"],
+    });
+
+    await run();
+
+    expect(configureApi).toHaveBeenCalledWith("SEERR", "http://seerr:5055", "key");
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining("SEERR - main"));
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining("Seerr must be set up before configarr can manage it"));
+    expect(logger.info).toHaveBeenCalledWith(expect.stringContaining("SEERR: (0/1/0)"));
+  });
+
+  it("counts a Seerr instance without errors as successful", async () => {
+    config.current = seerrConfig;
+    seerrRun.mockResolvedValue({ report: { arrType: "SEERR", instanceName: "main", entries: [] }, errors: [] });
+
+    await run();
+
+    expect(logger.info).toHaveBeenCalledWith(expect.stringContaining("SEERR: (1/0/0)"));
   });
 });

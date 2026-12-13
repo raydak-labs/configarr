@@ -17,6 +17,7 @@ const DEFAULT_BASE_URL: Record<ArrType, string> = {
   CHAPTARR: "http://127.0.0.1:18788",
   LIDARR: "http://127.0.0.1:18686",
   PROWLARR: "http://127.0.0.1:19696",
+  SEERR: "http://127.0.0.1:15055",
 };
 
 /** `<ARR>_BASE_URL` / `<ARR>_API_KEY` env override, else the compose defaults. */

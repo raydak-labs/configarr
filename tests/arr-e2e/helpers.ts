@@ -18,6 +18,7 @@ import { arrConnection } from "./config";
 import { buildConfigarrBundles, type ConfigarrRunResult, runConfigarrInWorker, runConfigarrProcess } from "./configarrRunner";
 
 const PROWLARR_STATUS_PATH = "/api/v1/system/status";
+const SEERR_STATUS_PATH = "/api/v1/status";
 const FLARESOLVERR_DEFAULT_BASE_URL = "http://127.0.0.1:18191";
 
 export type MediaArrClient = SonarrClient | RadarrClient | WhisparrClient | ReadarrClient | ChaptarrClient | LidarrClient;
@@ -199,6 +200,10 @@ export async function waitForProjectArrApis(
     // Prowlarr's fixtures depend on FlareSolverr, so its project keeps waiting for both.
     const flaresolverr = env.FLARESOLVERR_BASE_URL ?? FLARESOLVERR_DEFAULT_BASE_URL;
     await Promise.all([waitForArrApi(baseUrl, apiKey, PROWLARR_STATUS_PATH, timeoutMs), waitForArrApi(flaresolverr, "", "/", timeoutMs)]);
+    return;
+  }
+  if (kind === "SEERR") {
+    await waitForArrApi(baseUrl, apiKey, SEERR_STATUS_PATH, timeoutMs);
     return;
   }
   const statusPath = STATUS_PATHS[kind];

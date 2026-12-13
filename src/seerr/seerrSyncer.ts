@@ -1,0 +1,36 @@
+import { getClient } from "../clients/client";
+import { httpStatus } from "../clients/connection";
+import { DiffCollector } from "../diffReport/diffCollector";
+import type { InstanceRunResult } from "../diffReport/diffReport.types";
+import { logger } from "../logger";
+import type { InputConfigSeerrInstance } from "../types/config.types";
+
+const NOT_SET_UP = "Seerr must be set up before configarr can manage it (no admin user yet, or api_key is wrong).";
+
+export class SeerrSyncer {
+  /**
+   * Run synchronization for a Seerr instance. Expected failures come back in `errors`;
+   * anything else throws and fails the instance as for the other apps.
+   */
+  async run(_instance: InputConfigSeerrInstance, instanceName: string): Promise<InstanceRunResult> {
+    const client = getClient("SEERR");
+    const diffCollector = new DiffCollector();
+    const result = (errors: string[]): InstanceRunResult => ({
+      report: { arrType: "SEERR", instanceName, entries: diffCollector.getEntries() },
+      errors,
+    });
+
+    try {
+      const main = await client.getMainSettings();
+      logger.debug(`Seerr settings reachable: ${main.applicationTitle ?? "(untitled)"}`);
+    } catch (error: unknown) {
+      // Seerr answers /settings/* with 403 until its setup wizard has created the admin user the API key acts as.
+      if (httpStatus(error) === 403) {
+        return result([NOT_SET_UP]);
+      }
+      throw error;
+    }
+
+    return result([]);
+  }
+}

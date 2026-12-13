@@ -7,23 +7,27 @@ import { SonarrSyncer } from "./arr/sonarrSyncer";
 import { WhisparrSyncer } from "./arr/whisparrSyncer";
 import { configureApi, unsetApi } from "./clients/client";
 import { getConfig } from "./config";
-import type { InstanceDiffReport } from "./diffReport/diffReport.types";
+import type { InstanceDiffReport, InstanceRunResult } from "./diffReport/diffReport.types";
 import { ConsoleDiffFormatter } from "./diffReport/formatters/consoleFormatter";
 import { writeJsonDiffReport } from "./diffReport/formatters/jsonFormatter";
 import { getBuildInfo, getEnvs } from "./env";
 import { logBlankLine, logger, logHeading, logInstanceHeading } from "./logger";
 import { cloneRecyclarrTemplateRepo } from "./recyclarr-importer";
+import { SeerrSyncer } from "./seerr/seerrSyncer";
 import { getTelemetryInstance, Telemetry } from "./telemetry";
 import { cloneTrashRepo } from "./trash-guide";
 import type { ArrType } from "./types/common.types";
 import type { InputConfigArrInstance } from "./types/config.types";
 import { ConfigValidationError } from "./validation";
 
+/** Syncers that only throw have no value errors to report. */
+const withoutErrors = async (report: Promise<InstanceDiffReport>): Promise<InstanceRunResult> => ({ report: await report, errors: [] });
+
 /** Run each enabled instance and tally results, honoring STOP_ON_ERROR. */
 const runInstances = async <TInstance extends { base_url: string; api_key: string; enabled?: boolean }>(
   arrType: ArrType,
   entries: Record<string, TInstance> | undefined,
-  runInstance: (instance: TInstance, instanceName: string) => Promise<InstanceDiffReport>,
+  runInstance: (instance: TInstance, instanceName: string) => Promise<InstanceRunResult>,
 ) => {
   const status = {
     success: 0,
@@ -50,10 +54,20 @@ const runInstances = async <TInstance extends { base_url: string; api_key: strin
 
     try {
       await configureApi(arrType, instance.base_url, instance.api_key);
-      const report = await runInstance(instance, instanceName);
+      const { report, errors } = await runInstance(instance, instanceName);
       new ConsoleDiffFormatter().format(report);
       reports.push(report);
-      status.success++;
+      if (errors.length === 0) {
+        status.success++;
+      } else {
+        for (const error of errors) {
+          logger.error(`Failure during configuring: ${arrType} - ${instanceName}. Error: ${error}`);
+        }
+        status.failure++;
+        if (getEnvs().STOP_ON_ERROR) {
+          throw new Error(`${arrType} - ${instanceName} failed: ${errors.join("; ")}`);
+        }
+      }
     } catch (err: unknown) {
       const errorMessage = err instanceof Error ? err.message : String(err);
       logger.error(
@@ -103,7 +117,7 @@ export const run = async () => {
     arrType: ArrType,
     enabled: boolean | undefined,
     entries: Record<string, TInstance> | undefined,
-    runInstance: (instance: TInstance, instanceName: string) => Promise<InstanceDiffReport>,
+    runInstance: (instance: TInstance, instanceName: string) => Promise<InstanceRunResult>,
   ) => {
     if (enabled == null || enabled) {
       const result = await runInstances(arrType, entries, runInstance);
@@ -133,26 +147,27 @@ export const run = async () => {
   }
 
   await runEnabled("SONARR", globalConfig.sonarrEnabled, globalConfig.sonarr, (instance, name) =>
-    new SonarrSyncer().run(globalConfig, instance, name),
+    withoutErrors(new SonarrSyncer().run(globalConfig, instance, name)),
   );
   await runEnabled("RADARR", globalConfig.radarrEnabled, globalConfig.radarr, (instance, name) =>
-    new RadarrSyncer().run(globalConfig, instance, name),
+    withoutErrors(new RadarrSyncer().run(globalConfig, instance, name)),
   );
   await runEnabled("WHISPARR", globalConfig.whisparrEnabled, globalConfig.whisparr, (instance, name) =>
-    new WhisparrSyncer().run(globalConfig, instance, name),
+    withoutErrors(new WhisparrSyncer().run(globalConfig, instance, name)),
   );
   await runEnabled("READARR", globalConfig.readarrEnabled, globalConfig.readarr, (instance, name) =>
-    new ReadarrSyncer().run(globalConfig, instance, name),
+    withoutErrors(new ReadarrSyncer().run(globalConfig, instance, name)),
   );
   await runEnabled("CHAPTARR", globalConfig.chaptarrEnabled, globalConfig.chaptarr, (instance, name) =>
-    new ChaptarrSyncer().run(globalConfig, instance, name),
+    withoutErrors(new ChaptarrSyncer().run(globalConfig, instance, name)),
   );
   await runEnabled("LIDARR", globalConfig.lidarrEnabled, globalConfig.lidarr, (instance, name) =>
-    new LidarrSyncer().run(globalConfig, instance, name),
+    withoutErrors(new LidarrSyncer().run(globalConfig, instance, name)),
   );
   await runEnabled("PROWLARR", globalConfig.prowlarrEnabled, globalConfig.prowlarr, (instance, name) =>
-    new ProwlarrSyncer().run(instance, name),
+    withoutErrors(new ProwlarrSyncer().run(instance, name)),
   );
+  await runEnabled("SEERR", globalConfig.seerrEnabled, globalConfig.seerr, (instance, name) => new SeerrSyncer().run(instance, name));
 
   logBlankLine();
   if (disabledArrs.length > 0) {

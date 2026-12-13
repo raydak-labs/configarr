@@ -19,6 +19,7 @@ export interface TelemetryData {
   readarr_enabled: boolean;
   chaptarr_enabled: boolean;
   lidarr_enabled: boolean;
+  seerr_enabled: boolean;
 
   // Template sources
   recyclarr_templates: boolean;
@@ -67,6 +68,7 @@ export interface TelemetryData {
   readarr_instances: number;
   chaptarr_instances: number;
   lidarr_instances: number;
+  seerr_instances: number;
   total_instances: number;
 
   // Template usage counts
@@ -292,6 +294,8 @@ export class Telemetry {
       }
     }
 
+    const seerrInstanceCount = Object.keys(globalConfig.seerr ?? {}).length;
+
     return {
       version: getEnvs().CONFIGARR_VERSION || "unknown",
 
@@ -302,6 +306,7 @@ export class Telemetry {
       readarr_enabled: globalConfig.readarrEnabled !== false,
       chaptarr_enabled: globalConfig.chaptarrEnabled !== false,
       lidarr_enabled: globalConfig.lidarrEnabled !== false,
+      seerr_enabled: globalConfig.seerrEnabled !== false,
 
       recyclarr_templates: recyclarrTemplateCount > 0,
       trash_guide_templates: trashGuideTemplateCount > 0,
@@ -341,7 +346,9 @@ export class Telemetry {
       readarr_instances: 0,
       chaptarr_instances: 0,
       lidarr_instances: 0,
-      total_instances: 0,
+      // Seerr skips the media pipeline that counts the other apps in trackInstanceConfig, so count it here.
+      seerr_instances: seerrInstanceCount,
+      total_instances: seerrInstanceCount,
 
       local_template_count: localTemplateCount,
     };

@@ -23,7 +23,7 @@ Deviations: the existing Node.js/esbuild application and Docusaurus site stay on
 ## Map
 
 - Entry points are `src/index.ts`, the run loop in `src/run.ts`, `src/arr/*Syncer.ts`, and each feature directory.
-- Media apps share `src/arr/mediaPipeline.ts`; Prowlarr has its own pipeline without quality profiles or custom formats.
+- Media apps share `src/arr/mediaPipeline.ts`; Prowlarr and Seerr (`src/seerr/`) have their own pipelines without quality profiles or custom formats.
 - Features run load → diff → write → opt-in unmanaged cleanup. Keep dry-run and diff reporting intact.
 - The instance syncer calls `getClient("SONARR")` and injects the concrete client into feature code. One handler instance per feature per run owns load, diff, write, and cleanup.
 - When app fields or methods differ, use a typed `<feature>Base.ts` and thin `<feature><App>.ts` implementations constructed by that app's syncer. Identical behavior uses functions with the client as the first parameter. Prowlarr provider resources extend `src/prowlarr/providerResourceSync.ts`.

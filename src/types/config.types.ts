@@ -646,6 +646,14 @@ export const InputConfigProwlarrInstanceSchema = z.object({
 });
 export type InputConfigProwlarrInstance = z.infer<typeof InputConfigProwlarrInstanceSchema>;
 
+// Seerr (experimental) is a request manager with its own pipeline; feature keys arrive per feature.
+export const InputConfigSeerrInstanceSchema = z.object({
+  base_url: z.string(),
+  api_key: z.string(),
+  enabled: z.boolean().optional(),
+});
+export type InputConfigSeerrInstance = z.infer<typeof InputConfigSeerrInstanceSchema>;
+
 export const InputConfigImportListSchema = z
   .object({
     name: z.string().min(1),
@@ -776,6 +784,9 @@ export const InputConfigSchemaSchema = z.object({
 
   prowlarr: z.record(z.string(), InputConfigProwlarrInstanceSchema).optional(),
   prowlarrEnabled: z.boolean().optional(),
+
+  seerr: z.record(z.string(), InputConfigSeerrInstanceSchema).optional(),
+  seerrEnabled: z.boolean().optional(),
 });
 export type InputConfigSchema = z.infer<typeof InputConfigSchemaSchema>;
 
