@@ -9,11 +9,12 @@ import {
   toSeerrRadarrServer,
   toSeerrSonarrServer,
 } from "./arrServerMapper";
-import type { SeerrRadarrServerConfig, SeerrSonarrServerConfig } from "./arrServers.types";
+import type { SeerrRadarrServerConfig, SeerrRadarrServers, SeerrSonarrServerConfig, SeerrSonarrServers } from "./arrServers.types";
 
-export type ArrServersResult = { entries: DiffEntry[]; errors: string[] };
+export type ArrServersResult = { entries: DiffEntry[]; errors: string[]; warnings: string[] };
 
 type ServerConfig = { name: string; url: string; api_key: string };
+type ServerList<Config> = { data?: Config[]; delete_unmanaged?: { enabled: boolean; ignore?: string[] } };
 
 /** What differs between Radarr and Sonarr servers; the sync itself is shared. */
 type ArrServerApp<Config, Desired, Server> = {
@@ -33,6 +34,16 @@ const overlay = <Server extends { id?: number }, Desired>({ id: _id, ...current 
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+type DefaultFlags = { is4k?: unknown; isDefault?: unknown };
+
+/** Seerr sends requests for each is4k to that pool's default server. */
+const lostDefaults = (label: string, before: DefaultFlags[], after: DefaultFlags[]) =>
+  [false, true].flatMap((is4k) => {
+    const hasDefault = (servers: DefaultFlags[]) => servers.some((server) => server.isDefault === true && (server.is4k === true) === is4k);
+    if (!hasDefault(before) || hasDefault(after)) return [];
+    return [`No default ${is4k ? "4K" : "non-4K"} ${label} server; requests will not be sent.`];
+  });
+
 const diffServer = (current: Record<string, unknown>, desired: Record<string, unknown>): FieldChange[] =>
   Object.entries(desired).flatMap(([field, to]) => (isDeepStrictEqual(current[field], to) ? [] : [{ field, from: current[field], to }]));
 
@@ -43,15 +54,18 @@ const diffServer = (current: Record<string, unknown>, desired: Record<string, un
 async function syncArrServers<
   Config extends ServerConfig,
   Desired extends Record<string, unknown>,
-  Server extends { id?: number; name: string },
+  Server extends { id?: number; name: string } & DefaultFlags,
 >(
   api: SeerrArrServerApi<Server>,
   app: ArrServerApp<Config, Desired, Server>,
-  configs: Config[],
+  list: ServerList<Config>,
   dryRun: boolean,
 ): Promise<ArrServersResult> {
   const existing = await api.list();
-  const result: ArrServersResult = { entries: [], errors: [] };
+  const configs = list.data ?? [];
+  const result: ArrServersResult = { entries: [], errors: [], warnings: [] };
+  // What Seerr holds once the writes land, keyed by the server they replace.
+  const after = new Map<object, DefaultFlags>(existing.map((server) => [server, server]));
 
   for (const config of configs) {
     const fail = (reason: string) => result.errors.push(`${app.label} server '${config.name}': ${reason}`);
@@ -81,6 +95,7 @@ async function syncArrServers<
       if (match === undefined) {
         result.entries.push({ resourceType: app.resourceType, name: config.name, action: "create" });
         if (!dryRun) await api.create(app.forCreate(mapped.value));
+        after.set(mapped.value, mapped.value);
         continue;
       }
 
@@ -88,12 +103,51 @@ async function syncArrServers<
       if (fieldChanges.length === 0 || match.id === undefined) continue;
       result.entries.push({ resourceType: app.resourceType, name: config.name, action: "update", fieldChanges });
       if (!dryRun) await api.update(match.id, app.forUpdate(match, mapped.value));
+      after.set(match, { ...match, ...mapped.value });
     } catch (error: unknown) {
       fail(`Seerr rejected the ${match === undefined ? "create" : "update"} (${message(error)})`);
     }
   }
 
+  if (list.delete_unmanaged?.enabled) {
+    const keep = [...configs.map((config) => config.name), ...(list.delete_unmanaged.ignore ?? [])];
+    for (const deleted of await deleteUnmanaged(api, app, existing, keep, dryRun, result)) after.delete(deleted);
+  }
+
+  result.warnings.push(...lostDefaults(app.label, existing, [...after.values()]));
+
   return result;
+}
+
+/**
+ * Delete every server whose name is not kept. Configured names are always kept, so servers that
+ * failed to test, resolve or match unambiguously survive. Ids are positional, so the highest goes first.
+ * Returns the servers deleted (or, on a dry run, that would be).
+ */
+async function deleteUnmanaged<Config, Desired, Server extends { id?: number; name: string }>(
+  api: SeerrArrServerApi<Server>,
+  app: ArrServerApp<Config, Desired, Server>,
+  existing: Server[],
+  keep: string[],
+  dryRun: boolean,
+  result: ArrServersResult,
+): Promise<Server[]> {
+  const kept = new Set(keep);
+  const unmanaged = existing
+    .filter((server): server is Server & { id: number } => !kept.has(server.name) && server.id !== undefined)
+    .sort((a, b) => b.id - a.id);
+
+  const deleted: Server[] = [];
+  for (const server of unmanaged) {
+    result.entries.push({ resourceType: app.resourceType, name: server.name, action: "delete" });
+    try {
+      if (!dryRun) await api.delete(server.id);
+      deleted.push(server);
+    } catch (error: unknown) {
+      result.errors.push(`${app.label} server '${server.name}': Seerr rejected the delete (${message(error)})`);
+    }
+  }
+  return deleted;
 }
 
 const RADARR: ArrServerApp<SeerrRadarrServerConfig, DesiredRadarrServer, SeerrRadarrSettings> = {
@@ -112,8 +166,8 @@ const SONARR: ArrServerApp<SeerrSonarrServerConfig, DesiredSonarrServer, SeerrSo
   forUpdate: overlay,
 };
 
-export const syncRadarrServers = (api: SeerrArrServerApi<SeerrRadarrSettings>, configs: SeerrRadarrServerConfig[], dryRun: boolean) =>
-  syncArrServers(api, RADARR, configs, dryRun);
+export const syncRadarrServers = (api: SeerrArrServerApi<SeerrRadarrSettings>, list: SeerrRadarrServers, dryRun: boolean) =>
+  syncArrServers(api, RADARR, list, dryRun);
 
-export const syncSonarrServers = (api: SeerrArrServerApi<SeerrSonarrSettings>, configs: SeerrSonarrServerConfig[], dryRun: boolean) =>
-  syncArrServers(api, SONARR, configs, dryRun);
+export const syncSonarrServers = (api: SeerrArrServerApi<SeerrSonarrSettings>, list: SeerrSonarrServers, dryRun: boolean) =>
+  syncArrServers(api, SONARR, list, dryRun);

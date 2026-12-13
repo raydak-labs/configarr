@@ -49,7 +49,7 @@ const radarrData = (...servers: Record<string, unknown>[]) =>
       default: true,
       ...extra,
     })),
-  }).data ?? [];
+  });
 
 describe("syncRadarrServers", () => {
   let api: ReturnType<typeof fakeApi<SeerrRadarrSettings>> & SeerrArrServerApi<SeerrRadarrSettings>;
@@ -67,7 +67,7 @@ describe("syncRadarrServers", () => {
   it("does nothing when the matched server already matches", async () => {
     const result = await syncRadarrServers(api, radarrData(), false);
 
-    expect(result).toEqual({ entries: [], errors: [] });
+    expect(result).toEqual({ entries: [], errors: [], warnings: [] });
     expect(api.update).not.toHaveBeenCalled();
     expect(api.create).not.toHaveBeenCalled();
   });
@@ -154,13 +154,116 @@ describe("syncRadarrServers", () => {
   });
 });
 
+describe("syncRadarrServers with delete_unmanaged", () => {
+  const withCleanup = (list: ReturnType<typeof radarrData>, ignore?: string[]) => ({
+    ...list,
+    delete_unmanaged: { enabled: true, ignore },
+  });
+
+  it("deletes servers named in neither data nor ignore, highest id first, after the writes", async () => {
+    const api = fakeApi([
+      existingRadarr(),
+      existingRadarr({ id: 1, name: "Old", isDefault: false }),
+      existingRadarr({ id: 2, name: "Kept", isDefault: false }),
+      existingRadarr({ id: 3, name: "Older 4K", is4k: true, isDefault: false }),
+    ]);
+
+    const result = await syncRadarrServers(api, withCleanup(radarrData({ api_key: "rotated" }), ["Kept"]), false);
+
+    expect(result.entries).toEqual([
+      expect.objectContaining({ name: "Radarr", action: "update" }),
+      { resourceType: "SeerrRadarrServer", name: "Older 4K", action: "delete" },
+      { resourceType: "SeerrRadarrServer", name: "Old", action: "delete" },
+    ]);
+    expect(api.delete.mock.calls).toEqual([[3], [1]]);
+    expect(api.update.mock.invocationCallOrder[0]).toBeLessThan(api.delete.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it("keeps a configured server whose /test failed", async () => {
+    const api = fakeApi([existingRadarr()]);
+    api.test.mockRejectedValueOnce(new Error("HTTP 500"));
+
+    const result = await syncRadarrServers(api, withCleanup(radarrData({ api_key: "rotated" })), false);
+
+    expect(result.errors).toHaveLength(1);
+    expect(api.delete).not.toHaveBeenCalled();
+  });
+
+  it("keeps every server sharing a configured name, and deletes all unmanaged duplicates", async () => {
+    const api = fakeApi([
+      existingRadarr(),
+      existingRadarr({ id: 1, isDefault: false }),
+      existingRadarr({ id: 2, name: "Dup", isDefault: false }),
+      existingRadarr({ id: 3, name: "Dup", isDefault: false }),
+    ]);
+
+    const result = await syncRadarrServers(api, withCleanup(radarrData()), false);
+
+    expect(result.errors).toEqual([expect.stringContaining("2 Seerr servers have this name")]);
+    expect(api.delete.mock.calls).toEqual([[3], [2]]);
+  });
+
+  it("reports deletes on a dry run and deletes nothing", async () => {
+    const api = fakeApi([existingRadarr(), existingRadarr({ id: 1, name: "Old", isDefault: false })]);
+
+    const result = await syncRadarrServers(api, withCleanup(radarrData()), true);
+
+    expect(result.entries).toEqual([{ resourceType: "SeerrRadarrServer", name: "Old", action: "delete" }]);
+    expect(api.delete).not.toHaveBeenCalled();
+  });
+
+  it("deletes nothing when cleanup is off", async () => {
+    const api = fakeApi([existingRadarr(), existingRadarr({ id: 1, name: "Old", isDefault: false })]);
+
+    const result = await syncRadarrServers(api, { ...radarrData(), delete_unmanaged: { enabled: false } }, false);
+
+    expect(result.entries).toEqual([]);
+    expect(api.delete).not.toHaveBeenCalled();
+  });
+
+  it("warns when a delete leaves a pair that had a default without one", async () => {
+    const api = fakeApi([
+      existingRadarr({ isDefault: false }),
+      existingRadarr({ id: 1, name: "Old", isDefault: true }),
+      existingRadarr({ id: 2, name: "Old 4K", is4k: true, isDefault: true }),
+    ]);
+
+    const result = await syncRadarrServers(api, withCleanup(radarrData({ default: false }), ["Old 4K"]), false);
+
+    expect(result.warnings).toEqual(["No default non-4K Radarr server; requests will not be sent."]);
+  });
+
+  it("does not warn about a pair that had no default before the run", async () => {
+    const api = fakeApi([existingRadarr({ isDefault: false }), existingRadarr({ id: 1, name: "Old", is4k: true, isDefault: false })]);
+
+    const result = await syncRadarrServers(api, withCleanup(radarrData({ default: false })), false);
+
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("warns when an update unsets the only default", async () => {
+    const api = fakeApi([existingRadarr()]);
+
+    const result = await syncRadarrServers(api, radarrData({ default: false }), false);
+
+    expect(result.warnings).toEqual(["No default non-4K Radarr server; requests will not be sent."]);
+  });
+
+  it("does not warn when the default moves to another server", async () => {
+    const api = fakeApi([existingRadarr(), existingRadarr({ id: 1, name: "Old", isDefault: false })]);
+
+    const result = await syncRadarrServers(api, withCleanup(radarrData({ default: false }, { name: "New", default: true })), false);
+
+    expect(result.warnings).toEqual([]);
+  });
+});
+
 describe("syncSonarrServers", () => {
   it("creates a Sonarr server with season folders off unless configured", async () => {
     const api = fakeApi<SeerrSonarrSettings>([]);
-    const data =
-      SeerrSonarrServersSchema.parse({
-        data: [{ name: "Sonarr", url: "http://sonarr:8989", api_key: "key", active_profile: "Any", active_directory: "/movies" }],
-      }).data ?? [];
+    const data = SeerrSonarrServersSchema.parse({
+      data: [{ name: "Sonarr", url: "http://sonarr:8989", api_key: "key", active_profile: "Any", active_directory: "/movies" }],
+    });
 
     const result = await syncSonarrServers(api, data, false);
 

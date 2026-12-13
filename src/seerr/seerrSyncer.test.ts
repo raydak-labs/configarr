@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { logger } from "../logger";
 import { SeerrSyncer } from "./seerrSyncer";
 
 const seerrClient = { getMainSettings: vi.fn(), updateMainSettings: vi.fn(), radarrServers: vi.fn(), sonarrServers: vi.fn() };
@@ -75,6 +76,19 @@ describe("SeerrSyncer", () => {
     expect(radarr.create).toHaveBeenCalled();
     expect(result.report.entries).toEqual([{ resourceType: "SeerrRadarrServer", name: "Radarr", action: "create" }]);
     expect(result.errors).toEqual(["Sonarr server 'Sonarr': Seerr could not connect (HTTP 500)"]);
+  });
+
+  it("cleans up a server list that has no data, and logs a lost default", async () => {
+    seerrClient.getMainSettings.mockResolvedValue({ applicationTitle: "Seerr" });
+    const sonarr = arrApi();
+    sonarr.list.mockResolvedValue([{ id: 0, name: "Old", is4k: false, isDefault: true }] as never);
+    seerrClient.sonarrServers.mockReturnValue(sonarr);
+
+    const result = await new SeerrSyncer().run({ ...instance, sonarr_servers: { delete_unmanaged: { enabled: true } } }, "main");
+
+    expect(sonarr.delete).toHaveBeenCalledWith(0);
+    expect(result.report.entries).toEqual([{ resourceType: "SeerrSonarrServer", name: "Old", action: "delete" }]);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("non-4K Sonarr"));
   });
 
   it("lets any other settings failure fail the instance", async () => {

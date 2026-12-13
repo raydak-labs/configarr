@@ -7,7 +7,15 @@ import { RadarrClient } from "../../src/clients/radarr-client";
 import type { SeerrMainSettings } from "../../src/clients/seerr-client";
 import { SonarrClient } from "../../src/clients/sonarr-client";
 import { arrConnection, E2E_API_KEY, E2E_ROOT_A, seerrConnection } from "./config";
-import { assertDiffUpToDate, assertNoErrorLogs, assertPipelineSucceeded, createSeerrClient, findNamed, syncConfig } from "./helpers";
+import {
+  assertDiffUpToDate,
+  assertNoErrorLogs,
+  assertPipelineSucceeded,
+  createSeerrClient,
+  findNamed,
+  nonE2eNames,
+  syncConfig,
+} from "./helpers";
 
 const seerrConfig = (instance: Record<string, unknown>) => ({ telemetry: false, seerr: { e2e: { ...seerrConnection(), ...instance } } });
 
@@ -242,5 +250,72 @@ describe("seerr arr servers", () => {
     expect(result.exitCode).not.toBe(0);
     expect(`${result.stdout}\n${result.stderr}`).toContain("active_profile 'e2e-no-such-profile' not found");
     expect(await radarrApi.list()).toEqual(before);
+  });
+});
+
+describe("seerr arr servers cleanup", () => {
+  const radarrApi = createSeerrClient().radarrServers();
+  const KEPT = "seerr-cleanup-kept";
+
+  const seed = (name: string, isDefault: boolean) =>
+    radarrApi.create({
+      name,
+      hostname: "radarr",
+      port: 7878,
+      useSsl: false,
+      apiKey: E2E_API_KEY,
+      activeProfileId: 1,
+      activeProfileName: "Any",
+      activeDirectory: E2E_ROOT_A,
+      is4k: false,
+      isDefault,
+      minimumAvailability: "released",
+    });
+
+  const deleteOwnServers = async () => {
+    // Ids are positional; delete from the end so earlier ids stay valid.
+    const own = (await radarrApi.list()).filter((server) => server.name.startsWith("e2e-") || server.name === KEPT).reverse();
+    for (const server of own) if (server.id !== undefined) await radarrApi.delete(server.id);
+  };
+
+  beforeAll(async () => {
+    await deleteOwnServers();
+    await seed(KEPT, false);
+    await seed("e2e-orphan", true);
+  });
+
+  afterAll(deleteOwnServers);
+
+  test("deletes unmanaged servers, keeps ignored ones, then an idempotent second run", async () => {
+    const config = seerrConfig({
+      radarr_servers: {
+        data: [
+          {
+            name: "e2e-radarr-managed",
+            url: "http://radarr:7878",
+            api_key: E2E_API_KEY,
+            active_profile: "Any",
+            active_directory: E2E_ROOT_A,
+          },
+        ],
+        delete_unmanaged: { enabled: true, ignore: nonE2eNames(await radarrApi.list()) },
+      },
+    });
+
+    const first = await syncConfig(config);
+    assertPipelineSucceeded(first.result, ["SEERR"]);
+    assertNoErrorLogs(first.result);
+    expect(first.result.stdout).toContain("e2e-orphan");
+
+    // Seerr still answers with no default server left.
+    const servers = await radarrApi.list();
+    const names = servers.map((server) => server.name);
+    expect(names).toEqual(expect.arrayContaining([KEPT, "e2e-radarr-managed"]));
+    expect(names).not.toContain("e2e-orphan");
+    expect(servers.filter((server) => server.isDefault)).toEqual([]);
+
+    const second = await syncConfig(config, first.workspace);
+    assertDiffUpToDate(second.result, ["SEERR"]);
+    expect(await radarrApi.list()).toEqual(servers);
   });
 });
