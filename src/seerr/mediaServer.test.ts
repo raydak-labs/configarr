@@ -1,0 +1,236 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { syncMediaServer } from "./mediaServer";
+import { MediaServerConfigSchema } from "./mediaServer.types";
+
+vi.mock("../logger", () => ({ logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
+
+const JELLYFIN = 2;
+const EMBY = 3;
+
+const current = {
+  name: "Jellyfin",
+  ip: "jellyfin",
+  port: 8096,
+  useSsl: false,
+  urlBase: "",
+  externalHostname: "",
+  apiKey: "old-key",
+  serverId: "abc",
+  libraries: [],
+};
+
+const libraries = [
+  { id: "m", name: "Movies", enabled: true },
+  { id: "s", name: "Shows", enabled: false },
+];
+
+const clientWith = () => ({
+  getJellyfinSettings: vi.fn(async () => current),
+  updateJellyfinSettings: vi.fn(async () => undefined),
+  getJellyfinLibraries: vi.fn(async () => libraries),
+  syncJellyfinLibraries: vi.fn(async () => libraries),
+  updateJellyfinLibrary: vi.fn(async () => undefined),
+});
+
+const config = (input: Record<string, unknown>) =>
+  MediaServerConfigSchema.parse({ type: "jellyfin", url: "http://jellyfin:8096", ...input });
+
+const httpError = (status: number) => new Error(`HTTP ${status}`, { cause: { response: { status } } });
+
+describe("syncMediaServer", () => {
+  let client: ReturnType<typeof clientWith>;
+
+  beforeEach(() => {
+    client = clientWith();
+  });
+
+  it("skips and reports a value error when type does not match Seerr's media server type", async () => {
+    const result = await syncMediaServer(client, { mediaServerType: EMBY }, config({ api_key: "new-key" }), false);
+
+    expect(result).toEqual({
+      entries: [],
+      errors: ["media_server: type is 'jellyfin' but Seerr's media server is emby; media_server skipped."],
+    });
+    expect(client.getJellyfinSettings).not.toHaveBeenCalled();
+    expect(client.updateJellyfinSettings).not.toHaveBeenCalled();
+  });
+
+  describe("settings", () => {
+    it("splits url, diffs field by field and posts the desired fields", async () => {
+      const result = await syncMediaServer(
+        client,
+        { mediaServerType: JELLYFIN },
+        config({
+          url: "https://media.example.com/jellyfin/",
+          external_url: "https://jellyfin.example.com",
+          api_key: "new-key",
+          jellyfin_forgot_password_url: "https://jellyfin.example.com/forgot",
+        }),
+        false,
+      );
+
+      const desired = {
+        ip: "media.example.com",
+        port: 443,
+        useSsl: true,
+        urlBase: "/jellyfin",
+        externalHostname: "https://jellyfin.example.com",
+        apiKey: "new-key",
+        jellyfinForgotPasswordUrl: "https://jellyfin.example.com/forgot",
+      };
+      expect(client.updateJellyfinSettings).toHaveBeenCalledWith(desired);
+      expect(result).toEqual({
+        entries: [
+          {
+            resourceType: "SeerrMediaServer",
+            name: "jellyfin",
+            action: "update",
+            fieldChanges: [
+              { field: "ip", from: "jellyfin", to: "media.example.com" },
+              { field: "port", from: 8096, to: 443 },
+              { field: "useSsl", from: false, to: true },
+              { field: "urlBase", from: "", to: "/jellyfin" },
+              { field: "externalHostname", from: "", to: "https://jellyfin.example.com" },
+              { field: "apiKey", from: "old-key", to: "new-key" },
+              { field: "jellyfinForgotPasswordUrl", from: undefined, to: "https://jellyfin.example.com/forgot" },
+            ],
+          },
+        ],
+        errors: [],
+      });
+    });
+
+    it("makes no POST when nothing differs, leaving an omitted api_key as it is", async () => {
+      const result = await syncMediaServer(client, { mediaServerType: JELLYFIN }, config({}), false);
+
+      expect(result).toEqual({ entries: [], errors: [] });
+      expect(client.updateJellyfinSettings).not.toHaveBeenCalled();
+    });
+
+    it("stops after the diff on a dry run", async () => {
+      const result = await syncMediaServer(
+        client,
+        { mediaServerType: JELLYFIN },
+        config({ api_key: "new-key", libraries: ["Shows"] }),
+        true,
+      );
+
+      expect(result.entries.map((entry) => `${entry.resourceType}:${entry.name}`)).toEqual([
+        "SeerrMediaServer:jellyfin",
+        "SeerrLibrary:Movies",
+        "SeerrLibrary:Shows",
+      ]);
+      expect(client.updateJellyfinSettings).not.toHaveBeenCalled();
+      expect(client.syncJellyfinLibraries).not.toHaveBeenCalled();
+      expect(client.updateJellyfinLibrary).not.toHaveBeenCalled();
+    });
+
+    it("writes Emby through the same settings when Seerr's type is emby", async () => {
+      const result = await syncMediaServer(client, { mediaServerType: EMBY }, config({ type: "emby", api_key: "new-key" }), false);
+
+      expect(client.updateJellyfinSettings).toHaveBeenCalledWith(expect.objectContaining({ apiKey: "new-key" }));
+      expect(result.entries).toEqual([expect.objectContaining({ resourceType: "SeerrMediaServer", name: "emby" })]);
+    });
+
+    it.each([
+      [httpError(401), "media_server: Seerr's test of jellyfin at http://jellyfin:8096 failed (HTTP 401): Jellyfin rejected api_key."],
+      [httpError(502), "media_server: Seerr's test of jellyfin at http://jellyfin:8096 failed (HTTP 502): Seerr could not reach it."],
+      [httpError(500), "media_server: Seerr's test of jellyfin at http://jellyfin:8096 failed (HTTP 500)."],
+      [new Error("Request timed out"), "media_server: Seerr's test of jellyfin at http://jellyfin:8096 failed: Request timed out"],
+    ])("reports a failed POST as a value error and skips libraries (%s)", async (error, message) => {
+      client.updateJellyfinSettings.mockRejectedValue(error);
+
+      const result = await syncMediaServer(client, { mediaServerType: JELLYFIN }, config({ api_key: "bad", libraries: ["Shows"] }), false);
+
+      expect(result).toEqual({ entries: [], errors: [message] });
+      expect(client.getJellyfinLibraries).not.toHaveBeenCalled();
+      expect(client.updateJellyfinLibrary).not.toHaveBeenCalled();
+    });
+
+    it("names Emby in the api_key hint", async () => {
+      client.updateJellyfinSettings.mockRejectedValue(httpError(401));
+
+      const result = await syncMediaServer(client, { mediaServerType: EMBY }, config({ type: "emby", api_key: "bad" }), false);
+
+      expect(result.errors).toEqual([expect.stringContaining("Emby rejected api_key.")]);
+    });
+  });
+
+  describe("libraries", () => {
+    const run = (input: Record<string, unknown>) => syncMediaServer(client, { mediaServerType: JELLYFIN }, config(input), false);
+
+    it("enables and disables libraries until the enabled set is exactly the list, without a sync", async () => {
+      const result = await run({ libraries: ["Shows"] });
+
+      expect(client.syncJellyfinLibraries).not.toHaveBeenCalled();
+      expect(client.updateJellyfinLibrary.mock.calls).toEqual([
+        ["m", false],
+        ["s", true],
+      ]);
+      expect(result).toEqual({
+        entries: [
+          { resourceType: "SeerrLibrary", name: "Movies", action: "update", fieldChanges: [{ field: "enabled", from: true, to: false }] },
+          { resourceType: "SeerrLibrary", name: "Shows", action: "update", fieldChanges: [{ field: "enabled", from: false, to: true }] },
+        ],
+        errors: [],
+      });
+    });
+
+    it("writes nothing when the enabled set already matches", async () => {
+      expect(await run({ libraries: ["Movies"] })).toEqual({ entries: [], errors: [] });
+      expect(client.updateJellyfinLibrary).not.toHaveBeenCalled();
+    });
+
+    it("syncs first when a listed library is missing", async () => {
+      client.getJellyfinLibraries.mockResolvedValue([libraries[0]!]);
+
+      const result = await run({ libraries: ["Movies", "Shows"] });
+
+      expect(client.syncJellyfinLibraries).toHaveBeenCalledOnce();
+      expect(client.updateJellyfinLibrary.mock.calls).toEqual([["s", true]]);
+      expect(result.errors).toEqual([]);
+    });
+
+    it("syncs first when the connection changed", async () => {
+      await run({ api_key: "new-key", libraries: ["Movies"] });
+
+      expect(client.syncJellyfinLibraries).toHaveBeenCalledOnce();
+    });
+
+    it("does not sync when only a non-connection field changed", async () => {
+      await run({ external_url: "https://jellyfin.example.com", libraries: ["Movies"] });
+
+      expect(client.syncJellyfinLibraries).not.toHaveBeenCalled();
+    });
+
+    it("reports a name still unknown after the sync and changes no library", async () => {
+      const result = await run({ libraries: ["Shows", "Anime"] });
+
+      expect(client.syncJellyfinLibraries).toHaveBeenCalledOnce();
+      expect(client.updateJellyfinLibrary).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        entries: [],
+        errors: ["media_server.libraries: jellyfin has no library named 'Anime' (known: Movies, Shows); libraries skipped."],
+      });
+    });
+
+    it("reports a failed sync, such as Seerr's 500 for a server with zero libraries", async () => {
+      client.getJellyfinLibraries.mockResolvedValue([]);
+      client.syncJellyfinLibraries.mockRejectedValue(httpError(500));
+
+      const result = await run({ libraries: ["Movies"] });
+
+      expect(client.updateJellyfinLibrary).not.toHaveBeenCalled();
+      expect(result.errors).toEqual([
+        "media_server.libraries: Seerr's library sync failed (HTTP 500; Seerr answers 500 when jellyfin has no libraries); libraries skipped.",
+      ]);
+    });
+
+    it("keeps the settings entry when the libraries step fails", async () => {
+      const result = await run({ api_key: "new-key", libraries: ["Anime"] });
+
+      expect(result.entries).toEqual([expect.objectContaining({ resourceType: "SeerrMediaServer" })]);
+      expect(result.errors).toHaveLength(1);
+    });
+  });
+});

@@ -9,7 +9,7 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
 /** Field changes for the keys `desired` lists; nested objects compare by their listed leaves, arrays as a whole. */
-const diffListed = (current: unknown, desired: Record<string, unknown>, prefix = ""): FieldChange[] =>
+export const diffListed = (current: unknown, desired: Record<string, unknown>, prefix = ""): FieldChange[] =>
   Object.entries(desired).flatMap(([key, to]) => {
     const field = `${prefix}${key}`;
     const from = isPlainObject(current) ? current[key] : undefined;

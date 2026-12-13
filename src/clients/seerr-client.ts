@@ -1,6 +1,7 @@
 import type {
   RadarrSettings as GeneratedRadarrSettings,
   SonarrSettings as GeneratedSonarrSettings,
+  JellyfinLibrary,
   JellyfinSettings,
   MainSettings,
   ServarrTag,
@@ -122,6 +123,28 @@ export class SeerrClient {
   /** Seerr deep-merges the body into its main settings. Keys beyond the spec pass through as the user wrote them. */
   async updateMainSettings(data: Record<string, unknown>): Promise<void> {
     await this.settings.mainCreate(data);
+  }
+
+  async getJellyfinSettings(): Promise<SeerrJellyfinSettings> {
+    return this.settings.jellyfinList();
+  }
+
+  /** Seerr tests the server live before saving and merges the body's top-level keys into its settings. */
+  async updateJellyfinSettings(data: Record<string, unknown>): Promise<void> {
+    await this.settings.jellyfinCreate(data);
+  }
+
+  async getJellyfinLibraries(): Promise<JellyfinLibrary[]> {
+    return this.settings.jellyfinLibraryList();
+  }
+
+  /** Needs the media server; keeps each library's `enabled` flag. */
+  async syncJellyfinLibraries(): Promise<JellyfinLibrary[]> {
+    return this.settings.jellyfinLibrarySyncCreate();
+  }
+
+  async updateJellyfinLibrary(libraryId: string, enabled: boolean): Promise<void> {
+    await this.settings.jellyfinLibraryUpdate(libraryId, { enabled });
   }
 
   radarrServers(): SeerrArrServerApi<SeerrRadarrSettings> {

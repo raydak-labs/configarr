@@ -32,6 +32,18 @@ describe("SeerrClient", () => {
     expect(request.headers.get("X-Api-Key")).toBe("secret");
   });
 
+  it("enables a Jellyfin library by id", async () => {
+    let sent = "";
+    fetchMock.mockImplementation(async (request) => {
+      sent = `${request.method} ${request.url} ${await request.text()}`;
+      return json({ id: "m", name: "Movies", enabled: true });
+    });
+
+    await new SeerrClient("http://seerr:5055", "secret").updateJellyfinLibrary("m", true);
+
+    expect(sent).toBe('PUT http://seerr:5055/api/v1/settings/jellyfin/library/m {"enabled":true}');
+  });
+
   it("routes each arr's server calls to its own settings path", async () => {
     fetchMock.mockImplementation(async () => json({}));
     const client = new SeerrClient("http://seerr:5055", "secret");

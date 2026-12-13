@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { logger } from "../logger";
+import { MediaServerConfigSchema } from "./mediaServer.types";
 import { SeerrSyncer } from "./seerrSyncer";
 
 const seerrClient = {
@@ -65,6 +66,22 @@ describe("SeerrSyncer", () => {
 
     expect(seerrClient.updateMainSettings).toHaveBeenCalledWith({ applicationTitle: "Configarr" });
     expect(result.report.entries).toEqual([expect.objectContaining({ resourceType: "SeerrMainSettings", action: "update" })]);
+  });
+
+  it("reports a media_server value error and still syncs main_settings", async () => {
+    seerrClient.getMainSettings.mockResolvedValue({ applicationTitle: "Seerr", mediaServerType: 4 });
+
+    const result = await new SeerrSyncer().run(
+      {
+        ...instance,
+        main_settings: { applicationTitle: "Configarr" },
+        media_server: MediaServerConfigSchema.parse({ type: "jellyfin", url: "http://jellyfin:8096" }),
+      },
+      "main",
+    );
+
+    expect(seerrClient.updateMainSettings).toHaveBeenCalled();
+    expect(result.errors).toEqual([expect.stringContaining("media_server: type is 'jellyfin'")]);
   });
 
   it("syncs both server lists and reports a server that cannot be tested as an error", async () => {

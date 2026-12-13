@@ -39,6 +39,8 @@ Every *arr that exposes `allowedHosts` rejects a host-settings write when authen
 
 Seerr takes its API key from the `API_KEY` env var, but answers `/settings/*` with 403 until its setup wizard has created admin user id 1, and configarr does not run the wizard. `seed-seerr.sh` is its compose entrypoint: it starts Seerr, waits until `/api/v1/status` answers (migrations have created the `user` table by then), runs `insert or ignore` of admin user id 1 (`permissions=2`, `userType=2`) through `node:sqlite`, and then waits on the Seerr process. On a kept volume the row exists and nothing changes. The Seerr project's global setup waits for `/api/v1/settings/main` to return 200, so tests never see the unseeded instance. Test code never shells out to `docker`, so `SEERR_BASE_URL` / `SEERR_API_KEY` can point the suite at any set-up Seerr. `seerr.e2e.test.ts` snapshots main settings in `beforeAll` and posts the snapshot back (minus the read-only `apiKey`) in `afterAll`; Seerr deep-merges that POST, so every key the tests touched returns to its old value. The notifications block snapshots every agent the same way; agent POSTs replace the whole agent, so posting each snapshot back restores it.
 
+The `jellyfin-stub` service is the media server Seerr's `media_server` tests point at (`http://jellyfin-stub:8096` from Seerr, `http://127.0.0.1:18096` from the tests; override with `JELLYFIN_STUB_SEERR_URL` / `JELLYFIN_STUB_BASE_URL` / `JELLYFIN_STUB_TOKEN`). It answers 401 unless the MediaBrowser `Token` matches, and logs every request; `DELETE /__requests` returns and clears that log, which is how the tests check whether Seerr contacted the media server. The Seerr project's global setup also waits for it. The media-server tests set `mediaServerType` to Jellyfin through `/settings/main` (configarr only asserts it) and put the old value back in `afterAll`. The Jellyfin block and libraries stay: Seerr re-tests every POST, so an unconfigured block cannot be written back.
+
 ## Ports / API key
 
 Override with `SONARR_BASE_URL`, `SONARR_API_KEY`, …, `PROWLARR_BASE_URL`, `PROWLARR_API_KEY`, `SEERR_BASE_URL`, `SEERR_API_KEY`. The normal suite tests Sonarr v4 and v5. The `sonarr-v5` project defaults to port `18990` and the test API key; override it independently with `SONARR_V5_BASE_URL` and `SONARR_V5_API_KEY`.
@@ -77,6 +79,7 @@ The download-client secret tests seed Deluge clients in Sonarr, so the *arr cont
 | `docker-compose.yml`       | Media *arr + Sonarr/Radarr version fixtures + Prowlarr + Deluge + FlareSolverr + Seerr                               |
 | `seed-arr-config.sh`       | *arr entrypoint: seeds `AllowedHosts` in `config.xml` before the app starts                                          |
 | `seed-seerr.sh`            | Seerr entrypoint: seeds admin user id 1 once migrations ran                                                          |
+| `jellyfin-stub.mjs`        | Jellyfin stand-in for Seerr's `media_server`: `/System/Info`, two libraries, token check, request log               |
 | `fixtures/deluge/web.json` | Empty-password Deluge web config for the empty-secret e2e                                                            |
 | `globalSetup.ts`           | Per project: wait for its APIs, warm and snapshot the template repos                                                 |
 | `helpers.ts`               | Clients, config workspaces, assertions, cleanup, snapshot/restore                                                    |
@@ -90,7 +93,7 @@ The download-client secret tests seed Deluge clients in Sonarr, so the *arr cont
 | `lidarr.e2e.test.ts`       | All Lidarr features + metadata profiles, `items[]` delay profiles (#481)                                             |
 | `prowlarr.e2e.test.ts`     | Tags, sync profiles, proxies, indexers, applications, download clients                                               |
 | `pipeline.e2e.test.ts`     | All six instances in one config.yml, twice, plus the cross-cutting instance `tags:` / `delete_unmanaged_tags:` block |
-| `seerr.e2e.test.ts`        | Seerr (experimental): main settings, notifications                                                                   |
+| `seerr.e2e.test.ts`        | Seerr (experimental): main settings, notifications, media server                                                     |
 
 Per-*arr files are deliberately duplicated instead of generated from a shared factory: the payloads differ per app, and `if (kind === …)` in a test hides which app is actually being asserted. Only *arr-agnostic code is shared (`helpers.ts`, `config.ts`).
 
@@ -99,7 +102,7 @@ Per-*arr files are deliberately duplicated instead of generated from a shared fa
 Host settings run on Sonarr v5 and Radarr v7; v4/v5/v6 reject the v7/v5-only authentication block before other writes.
 The backup policy (`backup_folder`, `backup_interval`, `backup_retention`) is a separate part of `host_config` and runs on every app and version.
 Chaptarr runs the same suite as Readarr in `chaptarr.e2e.test.ts`; the compose stack exposes it as `CHAPTARR` on `18788`.
-Seerr has its own features and no column below: main settings are CUI (listed keys land in GET `/settings/main`, unlisted keys stay as they were, a dry run writes nothing). Notification agents are CUI plus cleanup: listed keys land in GET `/settings/notifications/<agent>`, a reformatted webhook `jsonPayload` is no change, and `delete_unmanaged` disables a seeded enabled agent while `options`/`types` and ignored agents stay.
+Seerr has its own features and no column below: main settings are CUI (listed keys land in GET `/settings/main`, unlisted keys stay as they were, a dry run writes nothing). Notification agents are CUI plus cleanup: listed keys land in GET `/settings/notifications/<agent>`, a reformatted webhook `jsonPayload` is no change, and `delete_unmanaged` disables a seeded enabled agent while `options`/`types` and ignored agents stay. The media server is CUI against the Jellyfin stub: settings and the enabled `libraries` set land in GET `/settings/jellyfin` and `/settings/jellyfin/library`, the idempotent run leaves the stub's request log empty (no live test), and a wrong `api_key` fails the instance and writes nothing.
 
 Feature × arr × create / update / delete / idempotent (second run Diff Report `(up to date - no changes)` + GET). `C` create, `U` update, `D` delete, `I` idempotent. `—` not applicable.
 
@@ -148,4 +151,7 @@ Letters = asserted GET after a configarr write/omit. Root-folder **update** for 
 - **Whisparr 3.5.0 rejects its own default naming config** (`movieFolderFormat` / `sceneFolderFormat` must start with a literal subfolder, `sceneImportFolderFormat` must not be empty). A `PUT /config/naming` that carries those defaults 400s, so `media_naming_api` on Whisparr needs valid folder formats in the YAML. `restoreMediaBaseline` therefore skips writes that would not change anything.
 - **Prowlarr applications** point at the Sonarr and Radarr containers. Prowlarr may create indexers there; the media-manager tests only update their own named fixtures.
 - **Seerr seeding couples to Seerr's internal `user` table.** `seed-seerr.sh` inserts the admin row directly, because Seerr has no API to create the first admin without a Plex/Jellyfin/Emby login. A Seerr release that changes that table's required columns breaks the seed, not configarr; fix the `insert` in `seed-seerr.sh`.
+- **Seerr media server runs against a stub, not a real Jellyfin.** `jellyfin-stub.mjs` (on the Seerr image's Node, so no extra pull) answers only `/System/Info` and `/Library/MediaFolders`. A real Jellyfin costs about 250 MB plus a wizard bootstrap, and an unfinished wizard accepts any key, which would hide wrong-key failures. The stub can drift from Jellyfin's responses.
+- **Plex is not supported** as a Seerr media server (`type: plex` is a schema error): its token is bound to plex.tv and cannot be set headlessly.
+- **Emby is unit-tested only.** Seerr drives Emby through the same `/settings/jellyfin` code path; no Emby container or stub runs.
 - **In-use tags are never asserted against a live server.** A `delete_unmanaged_tags` run that hits a 409 needs a tag held by a resource configarr does not manage (import list, indexer), and no client in this repo exposes those endpoints. The `onInUse: "skip"` and `onInUse: "throw"` policies are covered in `src/tags/tags.test.ts` instead.

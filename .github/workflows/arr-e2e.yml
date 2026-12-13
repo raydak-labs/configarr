@@ -76,6 +76,7 @@ jobs:
           wait_one flaresolverr http://127.0.0.1:18191 /
           # /settings/main answers 403 until seed-seerr.sh has added the admin user.
           wait_one seerr    http://127.0.0.1:15055 /api/v1/settings/main
+          wait_one jellyfin-stub http://127.0.0.1:18096 /__requests
 
       - name: Run arr e2e suite
         run: pnpm test:e2e:arr

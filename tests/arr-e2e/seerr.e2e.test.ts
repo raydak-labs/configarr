@@ -14,8 +14,11 @@ import {
   assertPipelineSucceeded,
   createSeerrClient,
   findNamed,
+  type JellyfinStubRequest,
+  jellyfinStubConnection,
   nonE2eNames,
   syncConfig,
+  takeJellyfinStubRequests,
 } from "./helpers";
 
 const seerrConfig = (instance: Record<string, unknown>) => ({ telemetry: false, seerr: { e2e: { ...seerrConnection(), ...instance } } });
@@ -75,6 +78,81 @@ describe("seerr main settings", () => {
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain("SeerrMainSettings");
     expect((await client.getMainSettings()).applicationTitle).toBe(before.applicationTitle);
+  });
+});
+
+describe("seerr media server", () => {
+  const client = createSeerrClient();
+  const stub = jellyfinStubConnection();
+  const JELLYFIN = 2;
+  let originalType: number | undefined;
+
+  beforeAll(async () => {
+    // configarr only asserts the type; a real instance gets it from the setup wizard.
+    originalType = (await client.getMainSettings()).mediaServerType;
+    await client.updateMainSettings({ mediaServerType: JELLYFIN });
+    await takeJellyfinStubRequests();
+  });
+
+  afterAll(async () => {
+    // The Jellyfin block and stub libraries stay: Seerr cannot POST an unreachable server back, and nothing else reads them.
+    await client.updateMainSettings({ mediaServerType: originalType });
+  });
+
+  const mediaServer = (input: Record<string, unknown>) => ({
+    media_server: { type: "jellyfin", url: stub.seerrUrl, api_key: stub.token, ...input },
+  });
+  const enabledLibraries = async () =>
+    (await client.getJellyfinLibraries())
+      .filter((library) => library.enabled)
+      .map((library) => library.name)
+      .sort();
+  const paths = (requests: JellyfinStubRequest[]) => requests.map((request) => `${request.method} ${request.path}`);
+
+  // A rerun on a kept volume starts from the updated state, which the create config still differs from.
+  const created = mediaServer({ external_url: "https://jellyfin-e2e.example.com", libraries: ["E2E Movies"] });
+  const updated = mediaServer({ external_url: "https://jellyfin-e2e-updated.example.com", libraries: ["E2E Shows"] });
+
+  test("create, update, then an idempotent second run that never contacts the media server", async () => {
+    const create = await syncConfig(seerrConfig(created));
+    assertPipelineSucceeded(create.result, ["SEERR"]);
+    assertNoErrorLogs(create.result);
+    expect(create.result.stdout).toContain("SeerrMediaServer");
+    expect(await client.getJellyfinSettings()).toMatchObject({
+      ip: "jellyfin-stub",
+      port: 8096,
+      useSsl: false,
+      urlBase: "",
+      externalHostname: "https://jellyfin-e2e.example.com",
+      apiKey: stub.token,
+      serverId: "e2e-jellyfin-stub",
+    });
+    expect(await enabledLibraries()).toEqual(["E2E Movies"]);
+    expect(paths(await takeJellyfinStubRequests())).toContain("GET /System/Info");
+
+    const update = await syncConfig(seerrConfig(updated), create.workspace);
+    assertPipelineSucceeded(update.result, ["SEERR"]);
+    expect(update.result.stdout).toContain("SeerrLibrary");
+    expect((await client.getJellyfinSettings()).externalHostname).toBe("https://jellyfin-e2e-updated.example.com");
+    expect(await enabledLibraries()).toEqual(["E2E Shows"]);
+    // A connection-unchanged update tests live but does not re-sync libraries it already knows.
+    expect(paths(await takeJellyfinStubRequests())).toEqual(["GET /System/Info"]);
+
+    const second = await syncConfig(seerrConfig(updated), create.workspace);
+    assertDiffUpToDate(second.result, ["SEERR"]);
+    expect(await takeJellyfinStubRequests()).toEqual([]);
+  });
+
+  test("a wrong api_key is a value error that writes nothing", async () => {
+    const before = await client.getJellyfinSettings();
+
+    const { result } = await syncConfig(seerrConfig({ media_server: { ...updated.media_server, api_key: "wrong" } }));
+
+    // The e2e env sets STOP_ON_ERROR, so the failed instance ends the run.
+    expect(result.exitCode).not.toBe(0);
+    expect(result.stdout + result.stderr).toContain("Jellyfin rejected api_key");
+    expect(await takeJellyfinStubRequests()).toEqual([{ method: "GET", path: "/System/Info", authorized: false }]);
+    expect(await client.getJellyfinSettings()).toEqual(before);
   });
 });
 

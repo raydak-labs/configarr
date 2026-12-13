@@ -62,6 +62,23 @@ describe("redactDiffEntry", () => {
     expect(redactDiffEntry(entry).fieldChanges).toEqual([{ field: "fields.password", from: SECRET_MASK, to: SECRET_MASK }]);
   });
 
+  test("masks Seerr's Jellyfin apiKey, alone or inside the jellyfin settings block", () => {
+    const entry: DiffEntry = {
+      resourceType: "SeerrMediaServer",
+      name: "jellyfin",
+      action: "update",
+      fieldChanges: [
+        { field: "apiKey", from: "old-jellyfin-key", to: "new-jellyfin-key" },
+        { field: "jellyfin", from: { ip: "jf", apiKey: "old-jellyfin-key" }, to: { ip: "jf", apiKey: "new-jellyfin-key" } },
+      ],
+    };
+
+    expect(redactDiffEntry(entry).fieldChanges).toEqual([
+      { field: "apiKey", from: SECRET_MASK, to: SECRET_MASK },
+      { field: "jellyfin", from: { ip: "jf", apiKey: SECRET_MASK }, to: { ip: "jf", apiKey: SECRET_MASK } },
+    ]);
+  });
+
   test("keeps non secret field changes intact", () => {
     const entry: DiffEntry = {
       resourceType: "DownloadClient",

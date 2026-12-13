@@ -99,6 +99,31 @@ export function createSeerrClient(): SeerrClient {
   return new SeerrClient(baseUrl, apiKey);
 }
 
+/**
+ * The Jellyfin stub (jellyfin-stub.mjs): `baseUrl` is how the tests reach it, `seerrUrl` how
+ * Seerr does, `token` the API key it accepts.
+ */
+export function jellyfinStubConnection(env: Record<string, string | undefined> = process.env): {
+  baseUrl: string;
+  seerrUrl: string;
+  token: string;
+} {
+  return {
+    baseUrl: env.JELLYFIN_STUB_BASE_URL ?? "http://127.0.0.1:18096",
+    seerrUrl: env.JELLYFIN_STUB_SEERR_URL ?? "http://jellyfin-stub:8096",
+    token: env.JELLYFIN_STUB_TOKEN ?? "e2ejellyfinstubtoken",
+  };
+}
+
+export type JellyfinStubRequest = { method: string; path: string; authorized: boolean };
+
+/** Requests the stub received since the last call; each call clears its log. */
+export async function takeJellyfinStubRequests(): Promise<JellyfinStubRequest[]> {
+  const res = await fetch(`${jellyfinStubConnection().baseUrl}/__requests`, { method: "DELETE" });
+  if (!res.ok) throw new Error(`Jellyfin stub request log returned ${res.status}`);
+  return (await res.json()) as JellyfinStubRequest[];
+}
+
 export function createProwlarrClient(): ProwlarrClient {
   const { baseUrl, apiKey } = arrConnection("PROWLARR");
   return new ProwlarrClient(baseUrl, apiKey);
@@ -226,13 +251,14 @@ export async function waitForProjectArrApis(
     return;
   }
   if (kind === "SEERR") {
-    // Seerr's arr servers point at the default sonarr/radarr containers.
+    // Seerr's arr servers point at the default sonarr/radarr containers, its media server at the Jellyfin stub.
     const radarr = arrConnection("RADARR", env);
     const sonarr = arrConnection("SONARR", env);
     await Promise.all([
       waitForSeerrApi(baseUrl, apiKey, timeoutMs),
       waitForArrApi(radarr.baseUrl, radarr.apiKey, STATUS_PATHS.RADARR, timeoutMs),
       waitForSonarrApi(sonarr.baseUrl, sonarr.apiKey, timeoutMs),
+      waitForArrApi(jellyfinStubConnection(env).baseUrl, "", "/__requests", timeoutMs),
     ]);
     return;
   }

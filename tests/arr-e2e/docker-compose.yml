@@ -247,6 +247,18 @@ services:
     ports:
       - "15055:5055"
 
+  # Jellyfin stand-in Seerr's media_server tests against (jellyfin-stub.mjs). It reuses the Seerr
+  # image for its Node runtime, so it adds no pull.
+  jellyfin-stub:
+    image: ghcr.io/seerr-team/seerr:v3.5.2@sha256:aadee014b40e28cf9aa4928bc9d1183a6eb08f8c44d543cddc9efdcb16549be2
+    environment:
+      - JELLYFIN_STUB_TOKEN=e2ejellyfinstubtoken
+    volumes:
+      - ./jellyfin-stub.mjs:/jellyfin-stub.mjs:ro
+    entrypoint: ["node", "/jellyfin-stub.mjs"]
+    ports:
+      - "18096:8096"
+
 volumes:
   sonarr-data:
   sonarr-v5-data:
