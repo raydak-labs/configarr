@@ -32,6 +32,28 @@ describe("SeerrClient", () => {
     expect(request.headers.get("X-Api-Key")).toBe("secret");
   });
 
+  it("routes each arr's server calls to its own settings path", async () => {
+    fetchMock.mockImplementation(async () => json({}));
+    const client = new SeerrClient("http://seerr:5055", "secret");
+    const connection = { hostname: "sonarr", port: 8989, apiKey: "k", useSsl: false };
+
+    await client.sonarrServers().test(connection);
+    await client.sonarrServers().update(2, {
+      ...connection,
+      name: "Sonarr",
+      activeProfileId: 1,
+      activeProfileName: "Any",
+      activeDirectory: "/tv",
+      is4k: false,
+      enableSeasonFolders: false,
+      isDefault: false,
+    });
+    await client.radarrServers().delete(1);
+
+    const calls = fetchMock.mock.calls.map(([request]) => `${request.method} ${new URL(request.url).pathname}`);
+    expect(calls).toEqual(["POST /api/v1/settings/sonarr/test", "PUT /api/v1/settings/sonarr/2", "DELETE /api/v1/settings/radarr/1"]);
+  });
+
   it("reports a reachable instance as connected", async () => {
     fetchMock.mockResolvedValue(json({ version: "3.5.2" }));
 

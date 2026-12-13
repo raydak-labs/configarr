@@ -6,6 +6,7 @@ import type { InstanceRunResult } from "../diffReport/diffReport.types";
 import { getEnvs } from "../env";
 import { logger } from "../logger";
 import type { InputConfigSeerrInstance } from "../types/config.types";
+import { syncRadarrServers, syncSonarrServers } from "./arrServers";
 import { syncMainSettings } from "./mainSettings";
 
 const NOT_SET_UP = "Seerr must be set up before configarr can manage it (no admin user yet, or api_key is wrong).";
@@ -34,10 +35,25 @@ export class SeerrSyncer {
       throw error;
     }
 
+    const dryRun = getEnvs().DRY_RUN;
+    const errors: string[] = [];
+
     if (instance.main_settings) {
-      diffCollector.add(await syncMainSettings(client, main, instance.main_settings, getEnvs().DRY_RUN));
+      diffCollector.add(await syncMainSettings(client, main, instance.main_settings, dryRun));
     }
 
-    return result([]);
+    if (instance.radarr_servers?.data) {
+      const servers = await syncRadarrServers(client.radarrServers(), instance.radarr_servers.data, dryRun);
+      diffCollector.add(servers.entries);
+      errors.push(...servers.errors);
+    }
+
+    if (instance.sonarr_servers?.data) {
+      const servers = await syncSonarrServers(client.sonarrServers(), instance.sonarr_servers.data, dryRun);
+      diffCollector.add(servers.entries);
+      errors.push(...servers.errors);
+    }
+
+    return result(errors);
   }
 }

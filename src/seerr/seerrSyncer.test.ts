@@ -1,7 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SeerrSyncer } from "./seerrSyncer";
 
-const seerrClient = { getMainSettings: vi.fn(), updateMainSettings: vi.fn() };
+const seerrClient = { getMainSettings: vi.fn(), updateMainSettings: vi.fn(), radarrServers: vi.fn(), sonarrServers: vi.fn() };
+
+const arrApi = () => ({
+  list: vi.fn(async () => []),
+  test: vi.fn(async () => ({ profiles: [{ id: 1, name: "Any" }], rootFolders: [{ path: "/data" }], tags: [] })),
+  create: vi.fn(async () => undefined),
+  update: vi.fn(async () => undefined),
+  delete: vi.fn(async () => undefined),
+});
+
+const server = (name: string) => ({
+  name,
+  url: "http://arr:80",
+  api_key: "key",
+  active_profile: "Any",
+  active_directory: "/data",
+  is_4k: false,
+  default: false,
+  passthrough: {},
+});
 
 vi.mock("../logger", () => ({ logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock("../clients/client", () => ({ getClient: vi.fn(() => seerrClient) }));
@@ -38,6 +57,24 @@ describe("SeerrSyncer", () => {
 
     expect(seerrClient.updateMainSettings).toHaveBeenCalledWith({ applicationTitle: "Configarr" });
     expect(result.report.entries).toEqual([expect.objectContaining({ resourceType: "SeerrMainSettings", action: "update" })]);
+  });
+
+  it("syncs both server lists and reports a server that cannot be tested as an error", async () => {
+    seerrClient.getMainSettings.mockResolvedValue({ applicationTitle: "Seerr" });
+    const radarr = arrApi();
+    const sonarr = arrApi();
+    sonarr.test.mockRejectedValue(new Error("HTTP 500"));
+    seerrClient.radarrServers.mockReturnValue(radarr);
+    seerrClient.sonarrServers.mockReturnValue(sonarr);
+
+    const result = await new SeerrSyncer().run(
+      { ...instance, radarr_servers: { data: [server("Radarr")] }, sonarr_servers: { data: [{ ...server("Sonarr"), passthrough: {} }] } },
+      "main",
+    );
+
+    expect(radarr.create).toHaveBeenCalled();
+    expect(result.report.entries).toEqual([{ resourceType: "SeerrRadarrServer", name: "Radarr", action: "create" }]);
+    expect(result.errors).toEqual(["Sonarr server 'Sonarr': Seerr could not connect (HTTP 500)"]);
   });
 
   it("lets any other settings failure fail the instance", async () => {

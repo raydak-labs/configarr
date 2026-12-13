@@ -3,9 +3,11 @@
  * admin user, so the API key reaches /settings/*.
  */
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { RadarrClient } from "../../src/clients/radarr-client";
 import type { SeerrMainSettings } from "../../src/clients/seerr-client";
-import { seerrConnection } from "./config";
-import { assertDiffUpToDate, assertNoErrorLogs, assertPipelineSucceeded, createSeerrClient, syncConfig } from "./helpers";
+import { SonarrClient } from "../../src/clients/sonarr-client";
+import { arrConnection, E2E_API_KEY, E2E_ROOT_A, seerrConnection } from "./config";
+import { assertDiffUpToDate, assertNoErrorLogs, assertPipelineSucceeded, createSeerrClient, findNamed, syncConfig } from "./helpers";
 
 const seerrConfig = (instance: Record<string, unknown>) => ({ telemetry: false, seerr: { e2e: { ...seerrConnection(), ...instance } } });
 
@@ -64,5 +66,181 @@ describe("seerr main settings", () => {
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain("SeerrMainSettings");
     expect((await client.getMainSettings()).applicationTitle).toBe(before.applicationTitle);
+  });
+});
+
+describe("seerr arr servers", () => {
+  const client = createSeerrClient();
+  const radarrApi = client.radarrServers();
+  const sonarrApi = client.sonarrServers();
+  // Seerr reaches the arrs over the compose network, not through the host ports configarr uses.
+  const radarrUrl = "http://radarr:7878";
+  const sonarrUrl = "http://sonarr:8989";
+  const radarr = new RadarrClient(arrConnection("RADARR").baseUrl, E2E_API_KEY);
+  const sonarr = new SonarrClient(arrConnection("SONARR").baseUrl, E2E_API_KEY);
+  const createdRootFolders: { arr: RadarrClient | SonarrClient; id: string }[] = [];
+  const createdTags: { arr: RadarrClient | SonarrClient; id: string }[] = [];
+  const STALE_KEY = "e2e-stale-api-key";
+
+  const ensureRootAndTag = async (arr: RadarrClient | SonarrClient) => {
+    if (!(await arr.getRootfolders()).some((folder) => folder.path === E2E_ROOT_A)) {
+      const folder = await arr.addRootFolder({ path: E2E_ROOT_A });
+      createdRootFolders.push({ arr, id: String(folder.id) });
+    }
+    if (!(await arr.getTags()).some((tag) => tag.label === "e2e-seerr")) {
+      const tag = await arr.createTag({ label: "e2e-seerr" });
+      createdTags.push({ arr, id: String(tag.id) });
+    }
+  };
+
+  const seedRadarr = (name: string) =>
+    radarrApi.create({
+      name,
+      hostname: "radarr",
+      port: 7878,
+      useSsl: false,
+      apiKey: STALE_KEY,
+      activeProfileId: 1,
+      activeProfileName: "Any",
+      activeDirectory: E2E_ROOT_A,
+      is4k: false,
+      isDefault: false,
+      minimumAvailability: "announced",
+      syncEnabled: false,
+    });
+
+  const deleteE2eServers = async () => {
+    for (const api of [radarrApi, sonarrApi]) {
+      // Ids are positional; delete from the end so earlier ids stay valid.
+      const servers = (await api.list()).filter((server) => server.name.startsWith("e2e-")).reverse();
+      for (const server of servers) if (server.id !== undefined) await api.delete(server.id);
+    }
+  };
+
+  beforeAll(async () => {
+    await Promise.all([ensureRootAndTag(radarr), ensureRootAndTag(sonarr)]);
+    await deleteE2eServers();
+    await seedRadarr("e2e-radarr-update");
+  });
+
+  afterAll(async () => {
+    await deleteE2eServers();
+    for (const { arr, id } of createdTags) await arr.deleteTag(id);
+    for (const { arr, id } of createdRootFolders) await arr.deleteRootFolder(id);
+  });
+
+  const radarrCreate = {
+    name: "e2e-radarr",
+    url: radarrUrl,
+    api_key: E2E_API_KEY,
+    active_profile: "HD-1080p",
+    active_directory: E2E_ROOT_A,
+    tags: ["e2e-seerr"],
+    default: true,
+    minimum_availability: "released",
+  };
+  const radarrUpdate = {
+    name: "e2e-radarr-update",
+    url: radarrUrl,
+    api_key: E2E_API_KEY,
+    active_profile: "HD-1080p",
+    active_directory: E2E_ROOT_A,
+    is_4k: true,
+    minimumAvailability: "inCinemas",
+    sync_enabled: true,
+  };
+  const servers = {
+    radarr_servers: { data: [radarrCreate, radarrUpdate] },
+    sonarr_servers: {
+      data: [
+        {
+          name: "e2e-sonarr",
+          url: sonarrUrl,
+          api_key: E2E_API_KEY,
+          active_profile: "HD-1080p",
+          active_directory: E2E_ROOT_A,
+          anime_profile: "Any",
+          anime_directory: E2E_ROOT_A,
+          anime_tags: ["e2e-seerr"],
+          default: true,
+          enable_season_folders: true,
+        },
+      ],
+    },
+  };
+
+  const countByName = (items: { name: string }[]) =>
+    items.reduce<Record<string, number>>((counts, { name }) => ({ ...counts, [name]: (counts[name] ?? 0) + 1 }), {});
+
+  test("create, update, then an idempotent second run", async () => {
+    const first = await syncConfig(seerrConfig(servers));
+    assertPipelineSucceeded(first.result, ["SEERR"]);
+    assertNoErrorLogs(first.result);
+    expect(first.result.stdout).toContain("SeerrRadarrServer");
+    expect(first.result.stdout).toContain("SeerrSonarrServer");
+    // The rotated api_key is reported, masked.
+    expect(first.result.stdout).toContain("apiKey");
+    expect(first.result.stdout).not.toContain(STALE_KEY);
+
+    const radarrServers = await radarrApi.list();
+    const sonarrServers = await sonarrApi.list();
+    expect(countByName(radarrServers)).toMatchObject({ "e2e-radarr": 1, "e2e-radarr-update": 1 });
+    expect(countByName(sonarrServers)).toMatchObject({ "e2e-sonarr": 1 });
+
+    const radarrTag = (await radarr.getTags()).find((tag) => tag.label === "e2e-seerr");
+    expect(findNamed(radarrServers, "e2e-radarr")).toMatchObject({
+      hostname: "radarr",
+      port: 7878,
+      useSsl: false,
+      activeProfileName: "HD-1080p",
+      activeDirectory: E2E_ROOT_A,
+      tags: [radarrTag?.id],
+      isDefault: true,
+      minimumAvailability: "released",
+    });
+    expect(findNamed(radarrServers, "e2e-radarr-update")).toMatchObject({
+      apiKey: E2E_API_KEY,
+      activeProfileName: "HD-1080p",
+      is4k: true,
+      minimumAvailability: "inCinemas",
+      syncEnabled: true,
+    });
+    const sonarrTag = (await sonarr.getTags()).find((tag) => tag.label === "e2e-seerr");
+    expect(findNamed(sonarrServers, "e2e-sonarr")).toMatchObject({
+      activeProfileName: "HD-1080p",
+      activeAnimeProfileName: "Any",
+      activeAnimeDirectory: E2E_ROOT_A,
+      animeTags: [sonarrTag?.id],
+      enableSeasonFolders: true,
+      isDefault: true,
+    });
+
+    const second = await syncConfig(seerrConfig(servers), first.workspace);
+    assertDiffUpToDate(second.result, ["SEERR"]);
+    expect(await radarrApi.list()).toHaveLength(radarrServers.length);
+    expect(await sonarrApi.list()).toHaveLength(sonarrServers.length);
+  });
+
+  test("a name two Seerr servers share is an error and changes nothing", async () => {
+    await seedRadarr("e2e-radarr-dup");
+    await seedRadarr("e2e-radarr-dup");
+    const before = await radarrApi.list();
+
+    const { result } = await syncConfig(seerrConfig({ radarr_servers: { data: [{ ...radarrUpdate, name: "e2e-radarr-dup" }] } }));
+
+    expect(result.exitCode).not.toBe(0);
+    expect(`${result.stdout}\n${result.stderr}`).toContain("2 Seerr servers have this name");
+    expect(await radarrApi.list()).toEqual(before);
+  });
+
+  test("an unknown profile name is an error for that server only", async () => {
+    const before = await radarrApi.list();
+    const unknown = { ...radarrCreate, name: "e2e-radarr-unknown", active_profile: "e2e-no-such-profile" };
+
+    const { result } = await syncConfig(seerrConfig({ radarr_servers: { data: [unknown] } }));
+
+    expect(result.exitCode).not.toBe(0);
+    expect(`${result.stdout}\n${result.stderr}`).toContain("active_profile 'e2e-no-such-profile' not found");
+    expect(await radarrApi.list()).toEqual(before);
   });
 });

@@ -226,7 +226,14 @@ export async function waitForProjectArrApis(
     return;
   }
   if (kind === "SEERR") {
-    await waitForSeerrApi(baseUrl, apiKey, timeoutMs);
+    // Seerr's arr servers point at the default sonarr/radarr containers.
+    const radarr = arrConnection("RADARR", env);
+    const sonarr = arrConnection("SONARR", env);
+    await Promise.all([
+      waitForSeerrApi(baseUrl, apiKey, timeoutMs),
+      waitForArrApi(radarr.baseUrl, radarr.apiKey, STATUS_PATHS.RADARR, timeoutMs),
+      waitForSonarrApi(sonarr.baseUrl, sonarr.apiKey, timeoutMs),
+    ]);
     return;
   }
   const statusPath = STATUS_PATHS[kind];
