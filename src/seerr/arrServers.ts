@@ -1,6 +1,5 @@
 import { errorMessage } from "../clients/connection";
 import type { SeerrArrServerApi, SeerrArrTestResult, SeerrRadarrSettings, SeerrSonarrSettings } from "../clients/seerr-client";
-import type { DiffEntry } from "../diffReport/diffReport.types";
 import {
   type DesiredRadarrServer,
   type DesiredSonarrServer,
@@ -10,9 +9,7 @@ import {
   toSeerrSonarrServer,
 } from "./arrServerMapper";
 import type { SeerrRadarrServerConfig, SeerrRadarrServers, SeerrSonarrServerConfig, SeerrSonarrServers } from "./arrServers.types";
-import { diffListed } from "./seerrDiff";
-
-export type ArrServersResult = { entries: DiffEntry[]; errors: string[]; warnings: string[] };
+import { diffListed, type SeerrFeatureResult } from "./seerrDiff";
 
 type ServerConfig = { name: string; url: string; api_key: string };
 type ServerList<Config> = { data?: Config[]; delete_unmanaged?: { enabled: boolean; ignore?: string[] } };
@@ -56,10 +53,10 @@ async function syncArrServers<
   app: ArrServerApp<Config, Desired, Server>,
   list: ServerList<Config>,
   dryRun: boolean,
-): Promise<ArrServersResult> {
+): Promise<SeerrFeatureResult> {
   const existing = await api.list();
   const configs = list.data ?? [];
-  const result: ArrServersResult = { entries: [], errors: [], warnings: [] };
+  const result: SeerrFeatureResult = { entries: [], errors: [] };
   // What Seerr holds once the writes land, keyed by the server they replace.
   const after = new Map<object, DefaultFlags>(existing.map((server) => [server, server]));
 
@@ -110,9 +107,7 @@ async function syncArrServers<
     for (const deleted of await deleteUnmanaged(api, app, existing, keep, dryRun, result)) after.delete(deleted);
   }
 
-  result.warnings.push(...lostDefaults(app.label, existing, [...after.values()]));
-
-  return result;
+  return { ...result, warnings: lostDefaults(app.label, existing, [...after.values()]) };
 }
 
 /**
@@ -126,7 +121,7 @@ async function deleteUnmanaged<Config, Desired, Server extends { id?: number; na
   existing: Server[],
   keep: string[],
   dryRun: boolean,
-  result: ArrServersResult,
+  result: SeerrFeatureResult,
 ): Promise<Server[]> {
   const kept = new Set(keep);
   const unmanaged = existing

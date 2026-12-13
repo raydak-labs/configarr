@@ -9,15 +9,12 @@ import {
   type SeerrNotificationEvent,
   type SeerrNotificationsConfig,
 } from "./notifications.types";
+import type { SeerrFeatureResult } from "./seerrDiff";
 
 export type NotificationsClient = {
   getNotificationAgent(agent: SeerrNotificationAgent): Promise<SeerrNotificationAgentSettings>;
   updateNotificationAgent(agent: SeerrNotificationAgent, settings: SeerrNotificationAgentSettings): Promise<void>;
 };
-
-export type NotificationError = { agent: SeerrNotificationAgent; error: string };
-
-export type NotificationsResult = { entries: DiffEntry[]; errors: NotificationError[] };
 
 export const eventsToTypes = (events: readonly SeerrNotificationEvent[]): number =>
   events.reduce((types, event) => types | SEERR_NOTIFICATION_EVENTS[event], 0);
@@ -104,19 +101,19 @@ export async function syncNotifications(
   client: NotificationsClient,
   config: SeerrNotificationsConfig,
   dryRun: boolean,
-): Promise<NotificationsResult> {
+): Promise<SeerrFeatureResult> {
   const cleanup = config.delete_unmanaged?.enabled
     ? unmanagedAgents(config).map((agent) => ({ config: disableConfig(agent), onlyIfEnabled: true }))
     : [];
   const work = [...(config.data ?? []).map((entry) => ({ config: entry, onlyIfEnabled: false })), ...cleanup];
 
-  const result: NotificationsResult = { entries: [], errors: [] };
+  const result: SeerrFeatureResult = { entries: [], errors: [] };
   for (const item of work) {
     try {
       const entry = await syncAgent(client, item.config, dryRun, item.onlyIfEnabled);
       if (entry) result.entries.push(entry);
     } catch (error: unknown) {
-      result.errors.push({ agent: item.config.type, error: errorMessage(error) });
+      result.errors.push(`notifications.${item.config.type}: ${errorMessage(error)}`);
     }
   }
   return result;

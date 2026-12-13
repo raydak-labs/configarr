@@ -4,7 +4,7 @@ import type { SeerrJellyfinSettings } from "../clients/seerr-client";
 import type { DiffEntry } from "../diffReport/diffReport.types";
 import { logger } from "../logger";
 import type { MediaServerConfig } from "./mediaServer.types";
-import { diffListed } from "./seerrDiff";
+import { diffListed, type SeerrFeatureResult } from "./seerrDiff";
 import { splitUrl } from "./url";
 
 export type MediaServerClient = {
@@ -15,15 +15,13 @@ export type MediaServerClient = {
   updateJellyfinLibrary(id: string, enabled: boolean): Promise<unknown>;
 };
 
-export type MediaServerResult = { entries: DiffEntry[]; errors: string[] };
-
 // Seerr's MediaServerType enum (server/constants/server.ts).
 const MEDIA_SERVER_TYPES: Record<number, string> = { 1: "plex", 2: "jellyfin", 3: "emby", 4: "not configured" };
 
 /** A change to these can point Seerr at another server or library set, so the stored library list may be stale. */
 const CONNECTION_FIELDS = new Set(["ip", "port", "useSsl", "urlBase", "apiKey"]);
 
-const skipped = (error: string): MediaServerResult => ({ entries: [], errors: [error] });
+const skipped = (error: string): SeerrFeatureResult => ({ entries: [], errors: [error] });
 
 /** The writable Jellyfin/Emby settings `config` sets; an omitted `api_key`/`external_url` keeps the current value. */
 const desiredSettings = (config: MediaServerConfig): Record<string, unknown> => {
@@ -49,7 +47,7 @@ export async function syncMediaServer(
   main: { mediaServerType?: number },
   config: MediaServerConfig,
   dryRun: boolean,
-): Promise<MediaServerResult> {
+): Promise<SeerrFeatureResult> {
   const actual = MEDIA_SERVER_TYPES[main.mediaServerType ?? 4] ?? `type ${main.mediaServerType}`;
   if (actual !== config.type) {
     return skipped(`media_server: type is '${config.type}' but Seerr's media server is ${actual}; media_server skipped.`);
@@ -99,7 +97,7 @@ async function syncLibraries(
   wanted: string[],
   connectionChanged: boolean,
   dryRun: boolean,
-): Promise<MediaServerResult> {
+): Promise<SeerrFeatureResult> {
   let libraries = await client.getJellyfinLibraries();
 
   if (dryRun) {

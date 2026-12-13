@@ -171,7 +171,7 @@ describe("syncNotifications", () => {
       false,
     );
 
-    expect(result.errors).toEqual([{ agent: "discord", error: "HTTP 400" }]);
+    expect(result.errors).toEqual(["notifications.discord: HTTP 400"]);
     expect(result.entries.map((entry) => entry.name)).toEqual(["slack"]);
     expect(client.updateNotificationAgent).toHaveBeenCalledWith("slack", expect.objectContaining({ enabled: true }));
   });

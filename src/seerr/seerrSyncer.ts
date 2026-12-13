@@ -6,10 +6,11 @@ import type { InstanceRunResult } from "../diffReport/diffReport.types";
 import { getEnvs } from "../env";
 import { logger } from "../logger";
 import type { InputConfigSeerrInstance } from "../types/config.types";
-import { type ArrServersResult, syncRadarrServers, syncSonarrServers } from "./arrServers";
+import { syncRadarrServers, syncSonarrServers } from "./arrServers";
 import { syncMainSettings } from "./mainSettings";
 import { syncMediaServer } from "./mediaServer";
 import { syncNotifications } from "./notifications";
+import type { SeerrFeatureResult } from "./seerrDiff";
 
 const NOT_SET_UP = "Seerr must be set up before configarr can manage it (no admin user yet, or api_key is wrong).";
 
@@ -44,30 +45,26 @@ export class SeerrSyncer {
       diffCollector.add(await syncMainSettings(client, main, instance.main_settings, dryRun));
     }
 
-    const addServers = (servers: ArrServersResult) => {
-      diffCollector.add(servers.entries);
-      errors.push(...servers.errors);
-      for (const warning of servers.warnings) logger.warn(warning);
+    const add = (feature: SeerrFeatureResult) => {
+      diffCollector.add(feature.entries);
+      errors.push(...feature.errors);
+      for (const warning of feature.warnings ?? []) logger.warn(warning);
     };
 
     if (instance.radarr_servers) {
-      addServers(await syncRadarrServers(client.radarrServers(), instance.radarr_servers, dryRun));
+      add(await syncRadarrServers(client.radarrServers(), instance.radarr_servers, dryRun));
     }
 
     if (instance.sonarr_servers) {
-      addServers(await syncSonarrServers(client.sonarrServers(), instance.sonarr_servers, dryRun));
+      add(await syncSonarrServers(client.sonarrServers(), instance.sonarr_servers, dryRun));
     }
 
     if (instance.media_server) {
-      const mediaServer = await syncMediaServer(client, main, instance.media_server, dryRun);
-      diffCollector.add(mediaServer.entries);
-      errors.push(...mediaServer.errors);
+      add(await syncMediaServer(client, main, instance.media_server, dryRun));
     }
 
     if (instance.notifications) {
-      const notifications = await syncNotifications(client, instance.notifications, dryRun);
-      diffCollector.add(notifications.entries);
-      errors.push(...notifications.errors.map(({ agent, error }) => `notifications.${agent}: ${error}`));
+      add(await syncNotifications(client, instance.notifications, dryRun));
     }
 
     return result(errors);
