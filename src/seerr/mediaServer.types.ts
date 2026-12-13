@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { acceptsAnyKeys } from "../validation";
-import { normalizePassthrough, type OwnedKeys } from "./passthrough";
+import { type OwnedKeys, parsePassthrough } from "./passthrough";
 
 const PLEX_UNSUPPORTED = "Plex is not supported as a Seerr media server; use 'jellyfin' or 'emby'.";
 
@@ -27,16 +27,9 @@ export const MediaServerConfigSchema = z
     // The full enabled set; omitted leaves libraries untouched.
     libraries: z.array(z.string()).optional(),
   })
-  .transform(({ type, url, external_url, api_key, libraries, ...rest }, ctx) => {
-    const result = normalizePassthrough(rest, OWNED);
-    if (!result.ok) {
-      for (const error of result.errors) {
-        ctx.addIssue({ code: "custom", path: error.path, message: error.message });
-      }
-      return z.NEVER;
-    }
+  .transform(({ type, url, external_url, api_key, libraries, ...rest }, ctx) =>
     // Unknown input keys moved under `passthrough`.
-    return acceptsAnyKeys({ type, url, external_url, api_key, libraries, passthrough: result.value });
-  });
+    acceptsAnyKeys({ type, url, external_url, api_key, libraries, passthrough: parsePassthrough(rest, OWNED, ctx) }),
+  );
 
 export type MediaServerConfig = z.infer<typeof MediaServerConfigSchema>;

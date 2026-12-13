@@ -37,6 +37,9 @@ export const httpStatus = (error: unknown): number | undefined => {
   return undefined;
 };
 
+/** A failed call's message, for reporting it as a value error. */
+export const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
 export const selectConnectionErrorDetail = (errorParts: string[]): string | undefined =>
   errorParts.find((part) => part.startsWith("HTTP ") || part.startsWith("Connection test failed")) ?? errorParts[0];
 

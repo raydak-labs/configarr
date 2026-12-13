@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitUrl, toSeerrRadarrServer, toSeerrSonarrServer } from "./arrServerMapper";
+import { toSeerrRadarrServer, toSeerrSonarrServer } from "./arrServerMapper";
 import { SeerrRadarrServerSchema, SeerrSonarrServerSchema } from "./arrServers.types";
 
 const choices = {
@@ -26,18 +26,6 @@ const radarr = (extra: Record<string, unknown> = {}) =>
     active_directory: "/movies",
     ...extra,
   });
-
-describe("splitUrl", () => {
-  it.each([
-    ["http://radarr:7878", { hostname: "radarr", port: 7878, useSsl: false, baseUrl: "" }],
-    ["https://radarr.example.com", { hostname: "radarr.example.com", port: 443, useSsl: true, baseUrl: "" }],
-    ["http://radarr", { hostname: "radarr", port: 80, useSsl: false, baseUrl: "" }],
-    ["https://host:8443/radarr/", { hostname: "host", port: 8443, useSsl: true, baseUrl: "/radarr" }],
-    ["http://10.0.0.2:7878/a/b", { hostname: "10.0.0.2", port: 7878, useSsl: false, baseUrl: "/a/b" }],
-  ])("%s", (url, expected) => {
-    expect(splitUrl(url)).toEqual(expected);
-  });
-});
 
 describe("toSeerrRadarrServer", () => {
   it("maps curated keys and resolves names to the IDs /test reported", () => {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { acceptsAnyKeys } from "../validation";
-import { normalizePassthrough, type OwnedKeys } from "./passthrough";
+import { type OwnedKeys, parsePassthrough } from "./passthrough";
 
 const SHARED_OWNED: OwnedKeys = {
   name: "name",
@@ -53,12 +53,7 @@ const sonarrShape = {
 const serverSchema = <Shape extends z.ZodRawShape>(shape: Shape, owned: OwnedKeys) => {
   const passthrough = z.record(z.string(), z.unknown()).transform((input, ctx) => {
     const rest = Object.fromEntries(Object.entries(input).filter(([key]) => !(key in shape)));
-    const result = normalizePassthrough(rest, owned);
-    if (!result.ok) {
-      for (const error of result.errors) ctx.addIssue({ code: "custom", path: error.path, message: error.message });
-      return z.NEVER;
-    }
-    return { passthrough: result.value };
+    return { passthrough: parsePassthrough(rest, owned, ctx) };
   });
   // Unknown input keys moved under `passthrough`.
   return z.intersection(z.object(shape), passthrough).transform((server) => acceptsAnyKeys(server));

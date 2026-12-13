@@ -1,6 +1,6 @@
-import { isDeepStrictEqual } from "node:util";
+import { errorMessage } from "../clients/connection";
 import type { SeerrArrServerApi, SeerrArrTestResult, SeerrRadarrSettings, SeerrSonarrSettings } from "../clients/seerr-client";
-import type { DiffEntry, FieldChange } from "../diffReport/diffReport.types";
+import type { DiffEntry } from "../diffReport/diffReport.types";
 import {
   type DesiredRadarrServer,
   type DesiredSonarrServer,
@@ -10,6 +10,7 @@ import {
   toSeerrSonarrServer,
 } from "./arrServerMapper";
 import type { SeerrRadarrServerConfig, SeerrRadarrServers, SeerrSonarrServerConfig, SeerrSonarrServers } from "./arrServers.types";
+import { diffListed } from "./seerrDiff";
 
 export type ArrServersResult = { entries: DiffEntry[]; errors: string[]; warnings: string[] };
 
@@ -32,8 +33,6 @@ const overlay = <Server extends { id?: number }, Desired>({ id: _id, ...current 
   ...desired,
 });
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
 type DefaultFlags = { is4k?: unknown; isDefault?: unknown };
 
 /** Seerr sends requests for each is4k to that pool's default server. */
@@ -43,9 +42,6 @@ const lostDefaults = (label: string, before: DefaultFlags[], after: DefaultFlags
     if (!hasDefault(before) || hasDefault(after)) return [];
     return [`No default ${is4k ? "4K" : "non-4K"} ${label} server; requests will not be sent.`];
   });
-
-const diffServer = (current: Record<string, unknown>, desired: Record<string, unknown>): FieldChange[] =>
-  Object.entries(desired).flatMap(([field, to]) => (isDeepStrictEqual(current[field], to) ? [] : [{ field, from: current[field], to }]));
 
 /**
  * Create or update each configured server, matched to Seerr's servers by name. A server that cannot
@@ -80,7 +76,7 @@ async function syncArrServers<
     try {
       choices = await api.test(toConnection(config));
     } catch (error: unknown) {
-      fail(`Seerr could not connect (${message(error)})`);
+      fail(`Seerr could not connect (${errorMessage(error)})`);
       continue;
     }
 
@@ -99,13 +95,13 @@ async function syncArrServers<
         continue;
       }
 
-      const fieldChanges = diffServer(match, mapped.value);
+      const fieldChanges = diffListed(match, mapped.value);
       if (fieldChanges.length === 0 || match.id === undefined) continue;
       result.entries.push({ resourceType: app.resourceType, name: config.name, action: "update", fieldChanges });
       if (!dryRun) await api.update(match.id, app.forUpdate(match, mapped.value));
       after.set(match, { ...match, ...mapped.value });
     } catch (error: unknown) {
-      fail(`Seerr rejected the ${match === undefined ? "create" : "update"} (${message(error)})`);
+      fail(`Seerr rejected the ${match === undefined ? "create" : "update"} (${errorMessage(error)})`);
     }
   }
 
@@ -144,7 +140,7 @@ async function deleteUnmanaged<Config, Desired, Server extends { id?: number; na
       if (!dryRun) await api.delete(server.id);
       deleted.push(server);
     } catch (error: unknown) {
-      result.errors.push(`${app.label} server '${server.name}': Seerr rejected the delete (${message(error)})`);
+      result.errors.push(`${app.label} server '${server.name}': Seerr rejected the delete (${errorMessage(error)})`);
     }
   }
   return deleted;

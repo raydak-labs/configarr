@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { errorMessage } from "../clients/connection";
 import { SEERR_NOTIFICATION_AGENTS, type SeerrNotificationAgent, type SeerrNotificationAgentSettings } from "../clients/seerr-client";
 import type { DiffEntry, FieldChange } from "../diffReport/diffReport.types";
 import {
@@ -74,8 +75,6 @@ const overlayAgent = (current: SeerrNotificationAgentSettings, config: SeerrNoti
 
 /** Agents cannot be deleted, so cleanup disables: only `enabled` changes, options and types stay. */
 const disableConfig = (type: SeerrNotificationAgent): SeerrNotificationConfig => ({ type, enabled: false });
-
-const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 const syncAgent = async (
   client: NotificationsClient,

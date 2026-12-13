@@ -1,6 +1,7 @@
 import type { SeerrArrConnection, SeerrArrTestResult, SeerrRadarrSettings, SeerrSonarrSettings } from "../clients/seerr-client";
 import { toEnumOrThrow } from "../util";
 import type { SeerrRadarrServerConfig, SeerrSonarrServerConfig } from "./arrServers.types";
+import { splitUrl } from "./url";
 
 export type MapResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -14,19 +15,6 @@ export type DesiredSonarrServer = Omit<SeerrSonarrSettings, "id" | "enableSeason
 
 // Radarr's own values; the Seerr spec types the field as a plain string.
 const MinimumAvailability = { Announced: "announced", InCinemas: "inCinemas", Released: "released" } as const;
-
-const DEFAULT_PORTS: Record<string, number> = { "http:": 80, "https:": 443 };
-
-/** Seerr stores an arr URL as hostname/port/useSsl/baseUrl. */
-export const splitUrl = (url: string): Required<Omit<SeerrArrConnection, "apiKey">> => {
-  const parsed = new URL(url);
-  return {
-    hostname: parsed.hostname,
-    port: parsed.port === "" ? (DEFAULT_PORTS[parsed.protocol] ?? 80) : Number(parsed.port),
-    useSsl: parsed.protocol === "https:",
-    baseUrl: parsed.pathname.replace(/\/+$/, ""),
-  };
-};
 
 export const toConnection = (config: { url: string; api_key: string }): SeerrArrConnection => ({
   ...splitUrl(config.url),

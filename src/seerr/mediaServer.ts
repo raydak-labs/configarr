@@ -1,11 +1,11 @@
 import type { JellyfinLibrary } from "../__generated__/seerr/data-contracts";
-import { httpStatus } from "../clients/connection";
+import { errorMessage, httpStatus } from "../clients/connection";
 import type { SeerrJellyfinSettings } from "../clients/seerr-client";
 import type { DiffEntry } from "../diffReport/diffReport.types";
 import { logger } from "../logger";
-import { splitUrl } from "./arrServerMapper";
-import { diffListed } from "./mainSettings";
 import type { MediaServerConfig } from "./mediaServer.types";
+import { diffListed } from "./seerrDiff";
+import { splitUrl } from "./url";
 
 export type MediaServerClient = {
   getJellyfinSettings(): Promise<SeerrJellyfinSettings>;
@@ -141,12 +141,10 @@ async function syncLibraries(
 
 const serverLabel = (config: MediaServerConfig): string => (config.type === "emby" ? "Emby" : "Jellyfin");
 
-const errorDetail = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-
 const liveTestFailure = (config: MediaServerConfig, error: unknown): string => {
   const prefix = `media_server: Seerr's test of ${config.type} at ${config.url} failed`;
   const status = httpStatus(error);
-  if (status === undefined) return `${prefix}: ${errorDetail(error)}`;
+  if (status === undefined) return `${prefix}: ${errorMessage(error)}`;
   const hint: Record<number, string> = { 401: `: ${serverLabel(config)} rejected api_key`, 502: ": Seerr could not reach it" };
   return `${prefix} (HTTP ${status})${hint[status] ?? ""}.`;
 };
@@ -154,7 +152,7 @@ const liveTestFailure = (config: MediaServerConfig, error: unknown): string => {
 const librarySyncFailure = (config: MediaServerConfig, error: unknown): string => {
   const prefix = "media_server.libraries: Seerr's library sync failed";
   const status = httpStatus(error);
-  if (status === undefined) return `${prefix}: ${errorDetail(error)}; libraries skipped.`;
+  if (status === undefined) return `${prefix}: ${errorMessage(error)}; libraries skipped.`;
   // Seerr v3.5.2 answers a server with zero libraries with 500 UNKNOWN instead of its documented 404.
   const hint = status === 500 ? `; Seerr answers 500 when ${config.type} has no libraries` : "";
   return `${prefix} (HTTP ${status}${hint}); libraries skipped.`;
@@ -162,6 +160,6 @@ const librarySyncFailure = (config: MediaServerConfig, error: unknown): string =
 
 const libraryUpdateFailure = (name: string, enabled: boolean, error: unknown): string => {
   const status = httpStatus(error);
-  const detail = status === undefined ? errorDetail(error) : `HTTP ${status}`;
+  const detail = status === undefined ? errorMessage(error) : `HTTP ${status}`;
   return `media_server.libraries: Seerr rejected ${enabled ? "enabling" : "disabling"} '${name}' (${detail}).`;
 };

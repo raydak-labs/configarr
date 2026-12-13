@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { acceptsAnyKeys } from "../validation";
+import { acceptsAnyKeys, isRecord } from "../validation";
 
 /** Passthrough API key (camelCase) → the curated config key that owns it. */
 export type OwnedKeys = Readonly<Record<string, string>>;
@@ -10,14 +10,11 @@ export type PassthroughResult = { ok: true; value: Record<string, unknown> } | {
 
 const toCamel = (key: string): string => key.replace(/_([a-z0-9])/g, (_, char: string) => char.toUpperCase());
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
-
 const convert = (value: unknown, path: (string | number)[], errors: PassthroughError[]): unknown => {
   if (Array.isArray(value)) {
     return value.map((item, index) => convert(item, [...path, index], errors));
   }
-  return isPlainObject(value) ? convertObject(value, path, errors) : value;
+  return isRecord(value) ? convertObject(value, path, errors) : value;
 };
 
 const convertObject = (value: Record<string, unknown>, path: (string | number)[], errors: PassthroughError[]): Record<string, unknown> => {
@@ -55,15 +52,18 @@ export const normalizePassthrough = (input: Record<string, unknown>, owned: Owne
   return errors.length > 0 ? { ok: false, errors } : { ok: true, value };
 };
 
+/** For a Zod transform: the camelCase passthrough map, or `z.NEVER` after adding one issue per error to `ctx`. */
+export const parsePassthrough = (input: Record<string, unknown>, owned: OwnedKeys, ctx: z.RefinementCtx): Record<string, unknown> => {
+  const result = normalizePassthrough(input, owned);
+  if (!result.ok) {
+    for (const error of result.errors) {
+      ctx.addIssue({ code: "custom", path: error.path, message: error.message });
+    }
+    return z.NEVER;
+  }
+  return acceptsAnyKeys(result.value);
+};
+
 /** Zod schema for a passthrough map: parses to the camelCase map, or fails with one issue per error. */
 export const passthroughSchema = (owned: OwnedKeys) =>
-  z.record(z.string(), z.unknown()).transform((input, ctx) => {
-    const result = normalizePassthrough(input, owned);
-    if (!result.ok) {
-      for (const error of result.errors) {
-        ctx.addIssue({ code: "custom", path: error.path, message: error.message });
-      }
-      return z.NEVER;
-    }
-    return acceptsAnyKeys(result.value);
-  });
+  z.record(z.string(), z.unknown()).transform((input, ctx) => parsePassthrough(input, owned, ctx));
