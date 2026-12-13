@@ -51,6 +51,8 @@ export default defineConfig({
       project("lidarr-nightly", "lidarr.e2e.test.ts"),
       project("prowlarr-v2", "prowlarr.e2e.test.ts"),
       project("pipeline", "pipeline.e2e.test.ts", {}, 1),
+      // Seerr resolves names against the default sonarr/radarr containers, so it waits until nothing else changes them.
+      project("seerr-v3", "seerr.e2e.test.ts", {}, 2),
     ],
   },
 });

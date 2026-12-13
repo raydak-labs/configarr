@@ -64,6 +64,11 @@ export class SeerrClient {
     return this.settings.mainList();
   }
 
+  /** Seerr deep-merges the body into its main settings. Keys beyond the spec pass through as the user wrote them. */
+  async updateMainSettings(data: Record<string, unknown>): Promise<void> {
+    await this.settings.mainCreate(data);
+  }
+
   /** `/status` is public, so this checks reachability only; `/settings/*` access is checked by the syncer. */
   async testConnection(): Promise<boolean> {
     try {

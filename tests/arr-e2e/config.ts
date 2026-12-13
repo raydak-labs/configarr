@@ -72,6 +72,11 @@ export function prowlarrConnection(): { base_url: string; api_key: string } {
   return { base_url: baseUrl, api_key: apiKey };
 }
 
+export function seerrConnection(): { base_url: string; api_key: string } {
+  const { baseUrl, apiKey } = arrConnection("SEERR");
+  return { base_url: baseUrl, api_key: apiKey };
+}
+
 /** `{ sonarr: { e2e: { <connection>, ...instance } } }` */
 export function mediaInstance(kind: MediaArrType, instance: Record<string, unknown> = {}): Record<string, Record<string, unknown>> {
   return {

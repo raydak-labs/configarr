@@ -10,6 +10,7 @@ import type { LidarrClient } from "../../src/clients/lidarr-client";
 import { ProwlarrClient } from "../../src/clients/prowlarr-client";
 import type { RadarrClient } from "../../src/clients/radarr-client";
 import type { ReadarrClient } from "../../src/clients/readarr-client";
+import { SeerrClient } from "../../src/clients/seerr-client";
 import { SonarrClient } from "../../src/clients/sonarr-client";
 import type { WhisparrClient } from "../../src/clients/whisparr-client";
 import type { DelayProfileShared } from "../../src/delayProfiles/delayProfile.types";
@@ -19,6 +20,7 @@ import { buildConfigarrBundles, type ConfigarrRunResult, runConfigarrInWorker, r
 
 const PROWLARR_STATUS_PATH = "/api/v1/system/status";
 const SEERR_STATUS_PATH = "/api/v1/status";
+const SEERR_SETTINGS_PATH = "/api/v1/settings/main";
 const FLARESOLVERR_DEFAULT_BASE_URL = "http://127.0.0.1:18191";
 
 export type MediaArrClient = SonarrClient | RadarrClient | WhisparrClient | ReadarrClient | ChaptarrClient | LidarrClient;
@@ -74,6 +76,27 @@ export async function waitForSonarrApi(baseUrl: string, apiKey: string, timeoutM
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
   throw new Error(`Timed out waiting for ${baseUrl} Sonarr API: ${String(lastError)}`);
+}
+
+/**
+ * `/status` is public, so it only shows Seerr is up. `/settings/main` answers 403 until
+ * seed-seerr.sh has inserted the admin user, so that is the readiness check.
+ */
+async function waitForSeerrApi(baseUrl: string, apiKey: string, timeoutMs: number): Promise<void> {
+  await waitForArrApi(baseUrl, "", SEERR_STATUS_PATH, timeoutMs);
+  let lastStatus = 0;
+  await waitUntil(async () => {
+    const res = await fetch(`${baseUrl}${SEERR_SETTINGS_PATH}`, { headers: { "X-Api-Key": apiKey } });
+    lastStatus = res.status;
+    return res.ok;
+  }, 60_000).catch(() => {
+    throw new Error(`${baseUrl}${SEERR_SETTINGS_PATH} returned ${lastStatus}: admin user not seeded (seed-seerr.sh) or wrong API key`);
+  });
+}
+
+export function createSeerrClient(): SeerrClient {
+  const { baseUrl, apiKey } = arrConnection("SEERR");
+  return new SeerrClient(baseUrl, apiKey);
 }
 
 export function createProwlarrClient(): ProwlarrClient {
@@ -203,7 +226,7 @@ export async function waitForProjectArrApis(
     return;
   }
   if (kind === "SEERR") {
-    await waitForArrApi(baseUrl, apiKey, SEERR_STATUS_PATH, timeoutMs);
+    await waitForSeerrApi(baseUrl, apiKey, timeoutMs);
     return;
   }
   const statusPath = STATUS_PATHS[kind];

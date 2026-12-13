@@ -232,6 +232,21 @@ services:
     ports:
       - "18191:8191"
 
+  # Request manager (experimental). API_KEY fixes the key; seed-seerr.sh adds the admin user
+  # the key acts as, which the setup wizard would otherwise create.
+  seerr:
+    image: ghcr.io/seerr-team/seerr:v3.5.2@sha256:aadee014b40e28cf9aa4928bc9d1183a6eb08f8c44d543cddc9efdcb16549be2
+    environment:
+      - TZ=Etc/UTC
+      - LOG_LEVEL=info
+      - API_KEY=e2etestapikey0123456789abcdef012
+    volumes:
+      - seerr-data:/app/config
+      - ./seed-seerr.sh:/seed-seerr.sh:ro
+    entrypoint: ["/bin/sh", "/seed-seerr.sh"]
+    ports:
+      - "15055:5055"
+
 volumes:
   sonarr-data:
   sonarr-v5-data:
@@ -247,3 +262,4 @@ volumes:
   deluge-downloads:
   deluge-empty-data:
   deluge-empty-downloads:
+  seerr-data:

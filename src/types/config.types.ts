@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type ConfigarrCF, ConfigarrCFSchema } from "../customFormats/customFormat.types";
+import { passthroughSchema } from "../seerr/passthrough";
 import { type TrashCF, TrashCFSchema, TrashQualityDefinitionQualitySchema, TrashScoresSchema } from "./trashguide.types";
 
 // ============================================================================
@@ -651,6 +652,7 @@ export const InputConfigSeerrInstanceSchema = z.object({
   base_url: z.string(),
   api_key: z.string(),
   enabled: z.boolean().optional(),
+  main_settings: passthroughSchema({ apiKey: "api_key", mediaServerType: "media_server.type" }).optional(),
 });
 export type InputConfigSeerrInstance = z.infer<typeof InputConfigSeerrInstanceSchema>;
 

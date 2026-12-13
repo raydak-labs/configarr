@@ -266,6 +266,27 @@ seerr:
     expect(() => InputConfigSchemaSchema.parse(yaml.parse("seerr:\n  main:\n    base_url: http://seerr:5055\n"))).toThrow();
   });
 
+  test("main_settings passes through in camelCase", () => {
+    const parsed = InputConfigSchemaSchema.parse(
+      yaml.parse(
+        "seerr:\n  main:\n    base_url: http://seerr:5055\n    api_key: test\n    main_settings:\n      default_permissions: 32\n",
+      ),
+    );
+
+    expect(parsed.seerr?.main?.main_settings).toEqual({ defaultPermissions: 32 });
+  });
+
+  test.each([
+    ["api_key", "'apiKey' is managed by configarr; set 'api_key' instead."],
+    ["mediaServerType", "'mediaServerType' is managed by configarr; set 'media_server.type' instead."],
+  ])("main_settings rejects %s", (key, message) => {
+    const result = InputConfigSchemaSchema.safeParse(
+      yaml.parse(`seerr:\n  main:\n    base_url: http://seerr:5055\n    api_key: test\n    main_settings:\n      ${key}: 1\n`),
+    );
+
+    expect(result.error?.issues.map((issue) => issue.message)).toEqual([message]);
+  });
+
   test("transformConfig passes seerr through untouched", () => {
     const cfg = InputConfigSchemaSchema.parse(yaml.parse("seerr:\n  main:\n    base_url: http://seerr:5055\n    api_key: test\n"));
 

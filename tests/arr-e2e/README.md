@@ -2,7 +2,7 @@
 
 Opt-in Vitest suite against real *arr containers. **Not** part of `pnpm test`. Stack lives in `tests/arr-e2e/` (not `examples/full`).
 
-Covers: **Sonarr**, **Radarr**, **Whisparr**, **Readarr**, **Lidarr** (nightly), **Prowlarr**, plus a **Deluge** download client for the secret e2e.
+Covers: **Sonarr**, **Radarr**, **Whisparr**, **Readarr**, **Lidarr** (nightly), **Prowlarr**, **Seerr** (experimental), plus a **Deluge** download client for the secret e2e.
 
 ## Local
 
@@ -25,6 +25,7 @@ One file per *arr, each owning its container end to end. `pnpm test:e2e:arr` run
 
 - One project per app and version, named as in `docker-compose.yml`: `sonarr-v4`, `sonarr-v5`, `radarr-v5`, `radarr-v6`, `radarr-v7`, `whisparr-v3`, `readarr-v0`, `lidarr-nightly`, `prowlarr-v2`. The Sonarr and Radarr feature files run once per version. Radarr projects assert the connected major (`radarr-v6` skips it when `RADARR_BASE_URL` is overridden).
 - `pipeline` — `pipeline.e2e.test.ts`, which drives every default container from one config.yml. It has `sequence.groupOrder: 1`, so it starts after the other projects finish.
+- `seerr-v3` — `seerr.e2e.test.ts` against the Seerr container. It has `sequence.groupOrder: 2`, after `pipeline`, so Seerr features that connect to the default `sonarr` (v4) and `radarr` (v6) containers see arr apps nobody else is changing. It takes about a second. No Seerr version matrix.
 
 All other projects own disjoint containers and run concurrently. `ARR_E2E_SEQUENTIAL=true` runs one file at a time (~230s). Run a subset with `pnpm test:e2e:arr --project <name>` (repeatable), e.g. `--project radarr-v5 --project radarr-v7`. Projects on default containers and `pipeline` wait for every default container, so keep the whole stack up.
 
@@ -36,9 +37,11 @@ Each file cleans its *arr in `beforeAll`, snapshots the server-wide settings it 
 
 Every *arr that exposes `allowedHosts` rejects a host-settings write when authentication is not `enabled` and the list is empty, and Host Filtering reads the list once at process start. `seed-arr-config.sh` is the compose entrypoint for Sonarr (v4/v5), Radarr (v6/v7), Lidarr, Prowlarr and Chaptarr: before the image's own start command (`/init`, or Chaptarr's `/entrypoint.sh`) it merges `localhost,127.0.0.1,<service>` into `config.xml`, so the list is non-empty and container-to-container calls pass after any restart on retained volumes. Radarr v5 and Readarr have no `allowedHosts` field; Whisparr ships it in its `config.xml`.
 
+Seerr takes its API key from the `API_KEY` env var, but answers `/settings/*` with 403 until its setup wizard has created admin user id 1, and configarr does not run the wizard. `seed-seerr.sh` is its compose entrypoint: it starts Seerr, waits until `/api/v1/status` answers (migrations have created the `user` table by then), runs `insert or ignore` of admin user id 1 (`permissions=2`, `userType=2`) through `node:sqlite`, and then waits on the Seerr process. On a kept volume the row exists and nothing changes. The Seerr project's global setup waits for `/api/v1/settings/main` to return 200, so tests never see the unseeded instance. Test code never shells out to `docker`, so `SEERR_BASE_URL` / `SEERR_API_KEY` can point the suite at any set-up Seerr. `seerr.e2e.test.ts` snapshots main settings in `beforeAll` and posts the snapshot back (minus the read-only `apiKey`) in `afterAll`; Seerr deep-merges that POST, so every key the tests touched returns to its old value.
+
 ## Ports / API key
 
-Override with `SONARR_BASE_URL`, `SONARR_API_KEY`, …, `PROWLARR_BASE_URL`, `PROWLARR_API_KEY`. The normal suite tests Sonarr v4 and v5. The `sonarr-v5` project defaults to port `18990` and the test API key; override it independently with `SONARR_V5_BASE_URL` and `SONARR_V5_API_KEY`.
+Override with `SONARR_BASE_URL`, `SONARR_API_KEY`, …, `PROWLARR_BASE_URL`, `PROWLARR_API_KEY`, `SEERR_BASE_URL`, `SEERR_API_KEY`. The normal suite tests Sonarr v4 and v5. The `sonarr-v5` project defaults to port `18990` and the test API key; override it independently with `SONARR_V5_BASE_URL` and `SONARR_V5_API_KEY`.
 
 Radarr v5 and v7 run as the `radarr-v5` / `radarr-v7` projects; `radarr-v6` uses the default container.
 Override their connections with `RADARR_V5_BASE_URL` / `RADARR_V5_API_KEY`
@@ -63,6 +66,7 @@ The Radarr versions and the two Sonarr containers use separate config/database v
 | Deluge       | http://127.0.0.1:18112 | web UI password `deluge` (secret e2e) |
 | Deluge empty | http://127.0.0.1:18113 | empty password (secret e2e)           |
 | FlareSolverr | http://127.0.0.1:18191 | — (Prowlarr proxy only)               |
+| Seerr        | http://127.0.0.1:15055 | same                                  |
 
 The download-client secret tests seed Deluge clients in Sonarr, so the *arr container must be able to reach `deluge:8112` and `deluge-empty:8112`. Override the host and password with `DELUGE_E2E_HOST` / `DELUGE_E2E_PASSWORD`; the host-side readiness check uses `DELUGE_BASE_URL` (default `http://127.0.0.1:18112`). The empty-password test uses `DELUGE_EMPTY_E2E_HOST` and `DELUGE_EMPTY_BASE_URL` (default `http://127.0.0.1:18113`); its `web.json` fixture is mounted as `web.conf` and sets an empty password.
 
@@ -70,7 +74,9 @@ The download-client secret tests seed Deluge clients in Sonarr, so the *arr cont
 
 | File                       | Role                                                                                                                 |
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `docker-compose.yml`       | Media *arr + Sonarr/Radarr version fixtures + Prowlarr + Deluge + FlareSolverr                                       |
+| `docker-compose.yml`       | Media *arr + Sonarr/Radarr version fixtures + Prowlarr + Deluge + FlareSolverr + Seerr                               |
+| `seed-arr-config.sh`       | *arr entrypoint: seeds `AllowedHosts` in `config.xml` before the app starts                                          |
+| `seed-seerr.sh`            | Seerr entrypoint: seeds admin user id 1 once migrations ran                                                          |
 | `fixtures/deluge/web.json` | Empty-password Deluge web config for the empty-secret e2e                                                            |
 | `globalSetup.ts`           | Per project: wait for its APIs, warm and snapshot the template repos                                                 |
 | `helpers.ts`               | Clients, config workspaces, assertions, cleanup, snapshot/restore                                                    |
@@ -84,6 +90,7 @@ The download-client secret tests seed Deluge clients in Sonarr, so the *arr cont
 | `lidarr.e2e.test.ts`       | All Lidarr features + metadata profiles, `items[]` delay profiles (#481)                                             |
 | `prowlarr.e2e.test.ts`     | Tags, sync profiles, proxies, indexers, applications, download clients                                               |
 | `pipeline.e2e.test.ts`     | All six instances in one config.yml, twice, plus the cross-cutting instance `tags:` / `delete_unmanaged_tags:` block |
+| `seerr.e2e.test.ts`        | Seerr (experimental): main settings                                                                                  |
 
 Per-*arr files are deliberately duplicated instead of generated from a shared factory: the payloads differ per app, and `if (kind === …)` in a test hides which app is actually being asserted. Only *arr-agnostic code is shared (`helpers.ts`, `config.ts`).
 
@@ -92,6 +99,7 @@ Per-*arr files are deliberately duplicated instead of generated from a shared fa
 Host settings run on Sonarr v5 and Radarr v7; v4/v5/v6 reject the v7/v5-only authentication block before other writes.
 The backup policy (`backup_folder`, `backup_interval`, `backup_retention`) is a separate part of `host_config` and runs on every app and version.
 Chaptarr runs the same suite as Readarr in `chaptarr.e2e.test.ts`; the compose stack exposes it as `CHAPTARR` on `18788`.
+Seerr has its own features and no column below: main settings are CUI (listed keys land in GET `/settings/main`, unlisted keys stay as they were, a dry run writes nothing).
 
 Feature × arr × create / update / delete / idempotent (second run Diff Report `(up to date - no changes)` + GET). `C` create, `U` update, `D` delete, `I` idempotent. `—` not applicable.
 
@@ -139,4 +147,5 @@ Letters = asserted GET after a configarr write/omit. Root-folder **update** for 
 - **TRaSH/Recyclarr templates** are a Sonarr/Radarr create-only smoke (`WEB-1080p` / `HD Bluray + WEB`). No CUDI.
 - **Whisparr 3.5.0 rejects its own default naming config** (`movieFolderFormat` / `sceneFolderFormat` must start with a literal subfolder, `sceneImportFolderFormat` must not be empty). A `PUT /config/naming` that carries those defaults 400s, so `media_naming_api` on Whisparr needs valid folder formats in the YAML. `restoreMediaBaseline` therefore skips writes that would not change anything.
 - **Prowlarr applications** point at the Sonarr and Radarr containers. Prowlarr may create indexers there; the media-manager tests only update their own named fixtures.
+- **Seerr seeding couples to Seerr's internal `user` table.** `seed-seerr.sh` inserts the admin row directly, because Seerr has no API to create the first admin without a Plex/Jellyfin/Emby login. A Seerr release that changes that table's required columns breaks the seed, not configarr; fix the `insert` in `seed-seerr.sh`.
 - **In-use tags are never asserted against a live server.** A `delete_unmanaged_tags` run that hits a 409 needs a tag held by a resource configarr does not manage (import list, indexer), and no client in this repo exposes those endpoints. The `onInUse: "skip"` and `onInUse: "throw"` policies are covered in `src/tags/tags.test.ts` instead.
