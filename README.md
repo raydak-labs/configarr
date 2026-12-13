@@ -52,6 +52,7 @@ Images are available via Github Container Registry (ghcr) and dockerhub with tag
 - Readarr (experimental)
 - Chaptarr (experimental)
 - Lidarr (experimental)
+- Seerr v3 (experimental): main settings, Radarr/Sonarr servers, Jellyfin/Emby media server and notifications
 
 ## Configuration
 

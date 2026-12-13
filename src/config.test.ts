@@ -2907,8 +2907,32 @@ describe("InputConfigSchemaSchema (regression)", () => {
       path: "/app",
       monitor_new_items: "all",
     });
+    expect(result.data.seerr?.instance1?.radarr_servers?.data?.[0]).toMatchObject({ name: "Radarr", default: true });
+    expect(result.data.seerr?.instance1?.notifications?.data?.[0]?.type).toBe("webhook");
 
     expect(() => validateConfig(InputConfigSchemaSchema, rawConfig, "config file", true)).not.toThrow();
+  });
+
+  // Seerr is new and its docs carry the only full reference of its YAML; keep every snippet parseable.
+  test.each([
+    ["experimental-support.md", "## Seerr v3"],
+    ["config-file.md", "## Seerr"],
+  ])("accepts every YAML snippet in the Seerr section of %s", async (file, heading) => {
+    const actualFs = await vi.importActual<typeof import("node:fs")>("node:fs");
+    const markdown = actualFs.readFileSync(path.resolve(__dirname, "../docs/docs/configuration", file), "utf8");
+    const start = markdown.indexOf(`\n${heading}`);
+    expect(start).toBeGreaterThan(-1);
+    const end = markdown.indexOf("\n## ", start + 1);
+    const section = markdown.slice(start, end === -1 ? undefined : end);
+
+    const snippets = [...section.matchAll(/```ya?ml[^\n]*\n([\s\S]*?)```/g)].map((match) => match[1] ?? "");
+    expect(snippets.length).toBeGreaterThan(0);
+
+    const stubSecretTag = { tag: "!secret", resolve: () => "placeholder-secret" };
+    for (const snippet of snippets) {
+      const result = InputConfigSchemaSchema.safeParse(yaml.parse(snippet, { customTags: [stubSecretTag] }));
+      expect(result.error?.issues ?? [], snippet).toEqual([]);
+    }
   });
 
   test("rejects unknown static configuration keys only when enforcement is enabled", () => {

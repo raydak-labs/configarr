@@ -2,7 +2,7 @@
 sidebar_position: 4
 title: Experimental Support
 description: "Experimental and testing support for other *Arr tools"
-keywords: [configarr configuration, yaml config, custom formats, expermintal, whisparr, readarr, lidarr]
+keywords: [configarr configuration, yaml config, custom formats, expermintal, whisparr, readarr, lidarr, prowlarr, seerr]
 ---
 
 # Experimental support
@@ -475,6 +475,210 @@ prowlarr:
     #         url: "https://ops.example.com/prowlarr-events"
     #         method: 1
 ```
+
+## Seerr v3
+
+Experimental support for [Seerr](https://docs.seerr.dev) v3 (tested with v3.5.2), the request
+manager that succeeded Jellyseerr and Overseerr. Overseerr itself is not supported.
+
+Seerr is not an \*Arr, so it uses a dedicated top-level `seerr:` block. The following are managed:
+
+- **Main settings** – any key of Seerr's main settings (Settings › General)
+- **Radarr and Sonarr servers** – the connections Seerr sends requests to (Settings › Services)
+- **Media server** – the Jellyfin or Emby connection and which libraries are enabled
+- **Notifications** – Seerr's notification agents (Discord, Email, Webhook, ...)
+
+Features run in that order. Templates (`include`) do not apply to Seerr; define every block on the instance.
+
+Configarr manages an **already set-up** Seerr instance. Finish Seerr's setup wizard first (it
+creates the admin user and connects the media server), then copy the API key from Settings › General.
+Until then Seerr refuses the API key and configarr reports
+"Seerr must be set up before configarr can manage it" for that instance.
+
+Enable/disable all Seerr instances with the top-level `seerrEnabled` flag (defaults to enabled).
+Seerr runs after every other app.
+
+### Curated and passthrough keys
+
+A few keys are **curated**: written in snake_case, configarr resolves or interprets their value
+(`url`, `api_key`, profile/directory/tag names, `is_4k`, `default`, `events`, `type`, `libraries`).
+
+Every other key is **passthrough** and goes to Seerr's API under its API name: at the top level of
+an arr server and of `media_server`, under `main_settings` for main settings and under `options`
+for notifications. Passthrough keys may be written in snake_case or camelCase
+(`minimum_availability` and `minimumAvailability` are the same key) and are converted to camelCase
+recursively; setting both spellings of one key is an error. Configarr does not validate passthrough
+values; Seerr rejects what it does not accept.
+
+A passthrough key that a curated key owns is rejected, and the error names the curated key to use:
+for example `hostname`, `port`, `useSsl` and `baseUrl` on an arr server (use `url`), `apiKey`
+(use `api_key`) or `activeProfileId` (use `active_profile`). `main_settings` rejects `apiKey` and
+`mediaServerType`.
+
+### Main settings
+
+`main_settings` is compared key by key against Seerr's current settings and only sent when a
+listed key differs. Unlisted settings are left as they are; nested objects compare by the keys you
+list. `default_permissions` is Seerr's raw permission bitmask.
+
+```yaml title="config.yml"
+seerr:
+  main:
+    base_url: http://seerr:5055
+    api_key: !secret SEERR_API_KEY
+    main_settings:
+      application_title: Seerr
+      default_permissions: 32 # raw bitmask (32 = request)
+      locale: en
+```
+
+### Radarr and Sonarr servers
+
+`radarr_servers` and `sonarr_servers` are **self-contained**: each server carries its own `url` and
+`api_key` and is not linked to a configarr `radarr:`/`sonarr:` instance.
+
+- Servers are matched to Seerr's by `name`. A new name is created; a changed server is updated (the
+  whole server is replaced, unlisted keys keep Seerr's values). `api_key` is compared in plain text,
+  so a rotated key triggers an update, and is masked in the diff report.
+- Before writing, configarr runs Seerr's connection test for each server and resolves
+  `active_profile`, `active_directory`, `tags` (and Sonarr's `anime_profile`, `anime_directory`,
+  `anime_tags`) by name against what the arr reports. Raw IDs are not accepted, and tags must
+  already exist in the arr; configarr never creates them.
+- A server whose test fails, whose names do not resolve, or whose name matches several Seerr servers
+  is reported as an error and left untouched; the other servers still sync and the instance is
+  marked failed at the end. A dry run does the same.
+- `is_4k` (default `false`) and `default` (default `false`) map to Seerr's 4K and default flags. Only
+  one server per app and `is_4k` can be the `default`. Configarr never picks a default itself: if a
+  run leaves an app/4K pair that had a default without one, it logs a warning, because Seerr sends no
+  requests there.
+- Radarr's `minimum_availability` passthrough must be `announced`, `inCinemas` or `released`
+  (`released` on create when omitted). Sonarr's `enable_season_folders` is `false` on create when omitted.
+
+```yaml title="config.yml"
+seerr:
+  main:
+    base_url: http://seerr:5055
+    api_key: !secret SEERR_API_KEY
+
+    radarr_servers:
+      data:
+        - name: Radarr # identity, unique per list
+          url: http://radarr:7878 # split into hostname/port/useSsl/baseUrl
+          external_url: https://radarr.example.com
+          api_key: !secret RADARR_API_KEY
+          active_profile: HD-1080p # quality profile name
+          active_directory: /movies # root folder path
+          tags: [seerr] # tag labels, must exist in Radarr
+          is_4k: false
+          default: true
+          minimum_availability: released # passthrough
+      delete_unmanaged:
+        enabled: false
+        ignore: []
+
+    sonarr_servers:
+      data:
+        - name: Sonarr
+          url: http://sonarr:8989
+          api_key: !secret SONARR_API_KEY
+          active_profile: WEB-1080p
+          active_directory: /tv
+          anime_profile: WEB-1080p
+          anime_directory: /anime
+          anime_tags: [anime]
+          default: true
+          enable_season_folders: true # passthrough
+      delete_unmanaged:
+        enabled: false
+```
+
+`delete_unmanaged.enabled` deletes every server of that list whose name is in neither `data` nor
+`ignore`; 4K and non-4K servers share one list. Configured servers are never deleted, even when
+their connection test failed.
+
+:::warning Be careful with `delete_unmanaged` on Seerr servers
+
+Deleting a Radarr or Sonarr server removes it from Seerr immediately, and deleting a default server
+leaves that app without a target for new requests. It is disabled by default, which is the
+recommended setting. Only enable it once `data` lists every server that should exist, use `ignore`
+for servers you manage by hand, and do a `DRY_RUN=true` run first to see exactly what would be removed.
+
+:::
+
+### Media server
+
+`media_server` manages the Jellyfin or Emby connection Seerr was set up with. Plex is not supported.
+Omit the block to leave the media server untouched.
+
+- `type` (`jellyfin` or `emby`) must match the media server chosen in Seerr's setup; configarr never
+  changes it. On a mismatch the block is skipped with an error and nothing is written.
+- `url` is split into Seerr's host, port, SSL and base URL fields. `external_url` sets the external
+  hostname. `api_key` is optional; when omitted, the current key is kept. Other keys (for example
+  `jellyfin_forgot_password_url`) pass through.
+- Settings are compared field by field and only sent when something differs. Seerr tests the
+  connection on every write. If that test fails (a 401 is reported as a rejected `api_key`),
+  `media_server` is reported as an error, `libraries` is skipped, and the other features still run.
+- `libraries` is the full set of enabled libraries: listed libraries are enabled, every other library
+  is disabled. Configarr refreshes Seerr's library list first when a listed name is unknown or the
+  connection changed. If a listed name is still unknown afterwards, no library is changed and the
+  error lists the known names. Omit `libraries` to leave them as they are.
+
+```yaml title="config.yml"
+seerr:
+  main:
+    base_url: http://seerr:5055
+    api_key: !secret SEERR_API_KEY
+    media_server:
+      type: jellyfin
+      url: http://jellyfin:8096
+      external_url: https://jellyfin.example.com
+      api_key: !secret JELLYFIN_API_KEY
+      libraries: [Movies, Shows]
+      jellyfin_forgot_password_url: https://jellyfin.example.com/forgot # passthrough
+```
+
+### Notifications
+
+`notifications` configures Seerr's built-in notification agents: `discord`, `email`, `gotify`,
+`ntfy`, `pushbullet`, `pushover`, `slack`, `telegram`, `webhook` and `webpush`. Each agent appears
+at most once.
+
+- Only what you set is compared: `enabled`, `embed_poster`, `events` and the keys listed under `options`.
+- `events` is the full set of events the agent fires for; unlisted events are turned off. Omit it to
+  leave the agent's events as they are. Events: `media_pending`, `media_approved`, `media_available`,
+  `media_failed`, `media_declined`, `media_auto_approved`, `media_auto_requested`, `issue_created`,
+  `issue_comment`, `issue_resolved`, `issue_reopened`.
+- `options` are the agent's settings under Seerr's API names (snake_case or camelCase). Configarr
+  does not validate them. The webhook's `json_payload` is a plain JSON string, compared as JSON.
+- Secrets such as webhook URLs and tokens are masked in the diff report.
+- If Seerr rejects one agent, the others still sync and the instance is marked failed at the end.
+
+```yaml title="config.yml"
+seerr:
+  main:
+    base_url: http://seerr:5055
+    api_key: !secret SEERR_API_KEY
+    notifications:
+      data:
+        - type: discord
+          enabled: true
+          embed_poster: true
+          events: [media_pending, media_approved, media_available]
+          options:
+            webhook_url: !secret DISCORD_WEBHOOK
+        - type: webhook
+          enabled: true
+          events: [media_available]
+          options:
+            webhook_url: https://example.com/seerr
+            json_payload: '{"subject": "{{subject}}"}'
+      delete_unmanaged:
+        enabled: false
+        ignore: [email]
+```
+
+Seerr's agents cannot be deleted, so `delete_unmanaged` **disables** instead: every enabled agent
+whose type is in neither `data` nor `ignore` is set to `enabled: false`. Its options and events are kept.
 
 ## Metadata Profiles - Common Configuration
 

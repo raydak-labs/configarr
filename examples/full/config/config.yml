@@ -890,3 +890,62 @@ prowlarr:
       update_password_on_test_fail: false
       delete_unmanaged:
         enabled: false
+
+# (experimental) Seerr v3: main settings, Radarr/Sonarr servers, Jellyfin/Emby media server, notification agents
+# check https://configarr.rayak.de/docs/configuration/experimental-support#seerr-v3
+# Configarr manages an already set-up Seerr: finish its setup wizard first, then set seerrEnabled to true.
+seerrEnabled: false
+seerr:
+  instance1:
+    base_url: http://seerr:5055
+    api_key: !secret SEERR_API_KEY
+
+    # Passthrough to Seerr's main settings, snake_case or camelCase. Only listed keys are compared and written.
+    main_settings:
+      applicationTitle: Seerr
+      defaultPermissions: 32 # raw permission bitmask (32 = request)
+
+    # Self-contained connections: own url/api_key, no reference to the radarr:/sonarr: instances above.
+    # Profile, directory and tag names are resolved through Seerr's connection test.
+    radarr_servers:
+      data:
+        - name: Radarr
+          url: http://radarr:7878
+          api_key: !secret RADARR_API_KEY
+          active_profile: ExampleInConfigProfile
+          active_directory: /app
+          is_4k: false
+          default: true
+          # minimumAvailability: released # passthrough: any other Seerr server key
+      delete_unmanaged:
+        enabled: false
+
+    sonarr_servers:
+      data:
+        - name: Sonarr
+          url: http://sonarr:8989
+          api_key: !secret SONARR_API_KEY
+          active_profile: ExampleProfile
+          active_directory: /app
+          default: true
+          # enableSeasonFolders: true # passthrough: any other Seerr server key
+      delete_unmanaged:
+        enabled: false
+
+    # Jellyfin or Emby only; `type` must match the media server Seerr was set up with.
+    # media_server:
+    #   type: jellyfin
+    #   url: http://jellyfin:8096
+    #   api_key: !secret JELLYFIN_API_KEY
+    #   libraries: [Movies, Shows]
+
+    notifications:
+      data:
+        - type: webhook
+          enabled: false
+          events: [media_pending, media_approved, media_available]
+          options:
+            webhookUrl: http://example.com/seerr-events
+      # Notification agents cannot be deleted: unmanaged enabled agents are disabled instead.
+      delete_unmanaged:
+        enabled: false

@@ -225,6 +225,8 @@ whisparrEnabled: false
 readarrEnabled: false
 chaptarrEnabled: false
 lidarrEnabled: false
+prowlarrEnabled: false
+seerrEnabled: false
 
 # You can also disable on per instance basis
 sonarr:
@@ -1514,6 +1516,32 @@ your config is the full source of truth. See the
 
 Prowlarr download clients use the same `download_clients` block as the other \*Arrs, minus the
 `config` and `remote_paths` sub-sections (Prowlarr has no equivalent endpoints).
+
+## Seerr
+
+Seerr uses a dedicated top-level `seerr:` block (see
+[Experimental support › Seerr](/docs/configuration/experimental-support#seerr-v3)). Under each
+instance it can manage `main_settings`, `radarr_servers`, `sonarr_servers`, `media_server` and
+`notifications` (synced in that order). Templates do not apply. `seerrEnabled: false` disables
+every Seerr instance; `enabled: false` disables one.
+
+```yaml title="config.yml"
+seerrEnabled: true
+seerr:
+  main:
+    base_url: http://seerr:5055
+    api_key: !secret SEERR_API_KEY # Seerr › Settings › General
+    main_settings:
+      application_title: Seerr
+    radarr_servers:
+      data:
+        - name: Radarr
+          url: http://radarr:7878
+          api_key: !secret RADARR_API_KEY
+          active_profile: HD-1080p
+          active_directory: /movies
+          default: true
+```
 
 ## General settings
 
