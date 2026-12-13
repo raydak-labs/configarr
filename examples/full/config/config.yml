@@ -916,7 +916,7 @@ seerr:
           active_directory: /app
           is_4k: false
           default: true
-          # minimumAvailability: released # passthrough: any other Seerr server key
+          minimumAvailability: released # passthrough: any other Seerr server key
       delete_unmanaged:
         enabled: false
 
@@ -928,7 +928,7 @@ seerr:
           active_profile: ExampleProfile
           active_directory: /app
           default: true
-          # enableSeasonFolders: true # passthrough: any other Seerr server key
+          enableSeasonFolders: true # passthrough: any other Seerr server key
       delete_unmanaged:
         enabled: false
 

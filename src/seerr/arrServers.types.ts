@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { acceptsAnyKeys } from "../validation";
 import { normalizePassthrough, type OwnedKeys } from "./passthrough";
 
 const SHARED_OWNED: OwnedKeys = {
@@ -63,7 +64,8 @@ const serverSchema = <Shape extends z.ZodRawShape>(shape: Shape, owned: OwnedKey
       for (const error of result.errors) ctx.addIssue({ code: "custom", path: error.path, message: error.message });
       return z.NEVER;
     }
-    return { ...(curated as z.output<z.ZodObject<Shape>>), passthrough: result.value };
+    // Unknown input keys moved under `passthrough`.
+    return acceptsAnyKeys({ ...(curated as z.output<z.ZodObject<Shape>>), passthrough: result.value });
   });
 
 const DeleteUnmanagedSchema = z.object({ enabled: z.boolean(), ignore: z.array(z.string()).optional() });

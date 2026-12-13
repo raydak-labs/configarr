@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { acceptsAnyKeys } from "../validation";
 
 /** Passthrough API key (camelCase) → the curated config key that owns it. */
 export type OwnedKeys = Readonly<Record<string, string>>;
@@ -64,5 +65,5 @@ export const passthroughSchema = (owned: OwnedKeys) =>
       }
       return z.NEVER;
     }
-    return result.value;
+    return acceptsAnyKeys(result.value);
   });

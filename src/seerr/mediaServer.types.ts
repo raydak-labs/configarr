@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { acceptsAnyKeys } from "../validation";
 import { normalizePassthrough, type OwnedKeys } from "./passthrough";
 
 const PLEX_UNSUPPORTED = "Plex is not supported as a Seerr media server; use 'jellyfin' or 'emby'.";
@@ -34,7 +35,8 @@ export const MediaServerConfigSchema = z
       }
       return z.NEVER;
     }
-    return { type, url, external_url, api_key, libraries, passthrough: result.value };
+    // Unknown input keys moved under `passthrough`.
+    return acceptsAnyKeys({ type, url, external_url, api_key, libraries, passthrough: result.value });
   });
 
 export type MediaServerConfig = z.infer<typeof MediaServerConfigSchema>;

@@ -2962,6 +2962,39 @@ describe("InputConfigSchemaSchema (regression)", () => {
     }
   });
 
+  test("accepts Seerr passthrough keys when enforcement is enabled", () => {
+    const server = { url: "http://arr:80", api_key: "key", active_profile: "HD", active_directory: "/data" };
+    const config = {
+      seerr: {
+        main: {
+          base_url: "http://seerr:5055",
+          api_key: "key",
+          main_settings: { application_title: "Seerr", default_quotas: { movie: { quota_limit: 1 } } },
+          radarr_servers: { data: [{ ...server, name: "Radarr", minimum_availability: "released" }] },
+          sonarr_servers: { data: [{ ...server, name: "Sonarr", enableSeasonFolders: true }] },
+          media_server: { type: "jellyfin", url: "http://jellyfin:8096", jellyfin_forgot_password_url: "" },
+          notifications: { data: [{ type: "webhook", options: { webhook_url: "http://example.com", auth_header: "x" } }] },
+        },
+      },
+    };
+
+    expect(() => validateConfig(InputConfigSchemaSchema, config, "config file", true)).not.toThrow();
+  });
+
+  test("still rejects unknown curated Seerr keys when enforcement is enabled", () => {
+    const config = {
+      seerr: {
+        main: {
+          base_url: "http://seerr:5055",
+          api_key: "key",
+          notifications: { data: [{ type: "webhook", unknown_agent_key: true }] },
+        },
+      },
+    };
+
+    expect(() => validateConfig(InputConfigSchemaSchema, config, "config file", true)).toThrow("unknown_agent_key");
+  });
+
   test("allows dynamic fields that require server-specific validation", () => {
     const config = {
       radarr: {

@@ -29,12 +29,23 @@ export function warnOrThrowConfig(message: string): void {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
+const openObjects = new WeakSet<object>();
+
+/**
+ * Mark a parsed object whose schema accepts any input key (e.g. API passthrough), so strict
+ * validation does not report its keys as unrecognized. Returns the object.
+ */
+export const acceptsAnyKeys = <T extends object>(parsed: T): T => {
+  openObjects.add(parsed);
+  return parsed;
+};
+
 const findStrippedConfigKeys = (input: unknown, parsed: unknown, path: Array<string | number> = []): string[] => {
   if (Array.isArray(input) && Array.isArray(parsed)) {
     return input.flatMap((item, index) => findStrippedConfigKeys(item, parsed[index], [...path, index]));
   }
 
-  if (!isRecord(input) || !isRecord(parsed)) {
+  if (!isRecord(input) || !isRecord(parsed) || openObjects.has(parsed)) {
     return [];
   }
 
