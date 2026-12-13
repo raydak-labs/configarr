@@ -1,6 +1,6 @@
 # Configarr
 
-Configarr syncs YAML config and TRaSH/Recyclarr templates to *arr apps. Sonarr and Radarr are fully supported; Lidarr, Readarr, Whisparr, and Prowlarr are experimental.
+Configarr syncs YAML config and TRaSH/Recyclarr templates to *arr apps. Sonarr and Radarr are fully supported; Lidarr, Readarr, Whisparr, Prowlarr, and Seerr are experimental.
 
 Rules below are defaults. A deviation needs the user's approval and a one-line comment in code saying why.
 
