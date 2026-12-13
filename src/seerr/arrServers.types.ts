@@ -50,23 +50,19 @@ const sonarrShape = {
  * Curated keys parse as declared; every other key is Seerr API passthrough, converted to camelCase
  * and checked against the API keys a curated key owns.
  */
-const serverSchema = <Shape extends z.ZodRawShape>(shape: Shape, owned: OwnedKeys) =>
-  z.looseObject(shape).transform((input, ctx) => {
-    const curated: Record<string, unknown> = {};
-    const rest: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(input)) {
-      if (key in shape) curated[key] = value;
-      else rest[key] = value;
-    }
-
+const serverSchema = <Shape extends z.ZodRawShape>(shape: Shape, owned: OwnedKeys) => {
+  const passthrough = z.record(z.string(), z.unknown()).transform((input, ctx) => {
+    const rest = Object.fromEntries(Object.entries(input).filter(([key]) => !(key in shape)));
     const result = normalizePassthrough(rest, owned);
     if (!result.ok) {
       for (const error of result.errors) ctx.addIssue({ code: "custom", path: error.path, message: error.message });
       return z.NEVER;
     }
-    // Unknown input keys moved under `passthrough`.
-    return acceptsAnyKeys({ ...(curated as z.output<z.ZodObject<Shape>>), passthrough: result.value });
+    return { passthrough: result.value };
   });
+  // Unknown input keys moved under `passthrough`.
+  return z.intersection(z.object(shape), passthrough).transform((server) => acceptsAnyKeys(server));
+};
 
 const DeleteUnmanagedSchema = z.object({ enabled: z.boolean(), ignore: z.array(z.string()).optional() });
 

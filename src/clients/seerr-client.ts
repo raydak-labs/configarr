@@ -5,13 +5,11 @@ import type {
   JellyfinSettings,
   MainSettings,
   ServarrTag,
-  ServiceProfile,
 } from "../__generated__/seerr/data-contracts";
 import { Settings } from "../__generated__/seerr/Settings";
 import { Status } from "../__generated__/seerr/Status";
 import { KyHttpClient } from "../ky-client";
 import { logger } from "../logger";
-import type { SeerrNotificationAgent } from "../seerr/notifications.types";
 import { logConnectionError, validateClientParams } from "./connection";
 
 /** Seerr's own live tests run without a timeout; a hung media server must not stall the run. */
@@ -44,14 +42,11 @@ export type SeerrJellyfinSettings = JellyfinSettings & {
   jellyfinForgotPasswordUrl?: string;
 };
 
-export type SeerrMainSettings = MainSettings;
-
 /** What Seerr needs to reach an arr; the body of `POST /settings/{arr}/test`. */
 export type SeerrArrConnection = Pick<SeerrRadarrSettings, "hostname" | "port" | "apiKey" | "useSsl" | "baseUrl">;
 
 /** The spec lists only `profiles`; the server also returns the arr's root folders and tags. */
-export type SeerrArrTestResult = {
-  profiles?: ServiceProfile[];
+export type SeerrArrTestResult = Awaited<ReturnType<Settings<unknown>["radarrTestCreate"]>> & {
   rootFolders?: { id?: number; path?: string }[];
   tags?: ServarrTag[];
 };
@@ -66,6 +61,21 @@ export type SeerrArrServerApi<Server> = {
   update(id: number, server: Server): Promise<unknown>;
   delete(id: number): Promise<unknown>;
 };
+
+/** Seerr's notification agents: one fixed settings object per agent, reached at `/settings/notifications/<agent>`. */
+export const SEERR_NOTIFICATION_AGENTS = [
+  "discord",
+  "email",
+  "gotify",
+  "ntfy",
+  "pushbullet",
+  "pushover",
+  "slack",
+  "telegram",
+  "webhook",
+  "webpush",
+] as const;
+export type SeerrNotificationAgent = (typeof SEERR_NOTIFICATION_AGENTS)[number];
 
 /**
  * One notification agent as GET returns it and POST replaces it. The spec omits `embedPoster`
@@ -116,7 +126,7 @@ export class SeerrClient {
     this.notifications = notificationRoutes(this.settings);
   }
 
-  async getMainSettings(): Promise<SeerrMainSettings> {
+  async getMainSettings(): Promise<MainSettings> {
     return this.settings.mainList();
   }
 

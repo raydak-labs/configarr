@@ -3,10 +3,14 @@
  * admin user, so the API key reaches /settings/*.
  */
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import type { MainSettings } from "../../src/__generated__/seerr/data-contracts";
 import { RadarrClient } from "../../src/clients/radarr-client";
-import type { SeerrMainSettings, SeerrNotificationAgentSettings } from "../../src/clients/seerr-client";
+import {
+  SEERR_NOTIFICATION_AGENTS,
+  type SeerrNotificationAgent,
+  type SeerrNotificationAgentSettings,
+} from "../../src/clients/seerr-client";
 import { SonarrClient } from "../../src/clients/sonarr-client";
-import { SEERR_NOTIFICATION_AGENTS, type SeerrNotificationAgent } from "../../src/seerr/notifications.types";
 import { arrConnection, E2E_API_KEY, E2E_ROOT_A, seerrConnection } from "./config";
 import {
   assertDiffUpToDate,
@@ -25,7 +29,7 @@ const seerrConfig = (instance: Record<string, unknown>) => ({ telemetry: false, 
 
 describe("seerr main settings", () => {
   const client = createSeerrClient();
-  let original: SeerrMainSettings;
+  let original: MainSettings;
 
   beforeAll(async () => {
     original = await client.getMainSettings();

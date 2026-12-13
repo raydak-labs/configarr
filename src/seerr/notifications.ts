@@ -1,11 +1,9 @@
 import { isDeepStrictEqual } from "node:util";
-import type { SeerrNotificationAgentSettings } from "../clients/seerr-client";
+import { SEERR_NOTIFICATION_AGENTS, type SeerrNotificationAgent, type SeerrNotificationAgentSettings } from "../clients/seerr-client";
 import type { DiffEntry, FieldChange } from "../diffReport/diffReport.types";
 import {
-  SEERR_NOTIFICATION_AGENTS,
   SEERR_NOTIFICATION_EVENT_NAMES,
   SEERR_NOTIFICATION_EVENTS,
-  type SeerrNotificationAgent,
   type SeerrNotificationConfig,
   type SeerrNotificationEvent,
   type SeerrNotificationsConfig,

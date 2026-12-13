@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { SeerrNotificationAgentSettings } from "../clients/seerr-client";
+import type { SeerrNotificationAgent, SeerrNotificationAgentSettings } from "../clients/seerr-client";
 import { eventsToTypes, syncNotifications, typesToEvents } from "./notifications";
-import type { SeerrNotificationAgent } from "./notifications.types";
 
 const disabled = { enabled: false, embedPoster: true, types: 0, options: {} };
 

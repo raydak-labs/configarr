@@ -1,6 +1,6 @@
+import type { MainSettings } from "../__generated__/seerr/data-contracts";
 import { getClient } from "../clients/client";
 import { httpStatus } from "../clients/connection";
-import type { SeerrMainSettings } from "../clients/seerr-client";
 import { DiffCollector } from "../diffReport/diffCollector";
 import type { InstanceRunResult } from "../diffReport/diffReport.types";
 import { getEnvs } from "../env";
@@ -26,7 +26,7 @@ export class SeerrSyncer {
       errors,
     });
 
-    let main: SeerrMainSettings;
+    let main: MainSettings;
     try {
       main = await client.getMainSettings();
     } catch (error: unknown) {

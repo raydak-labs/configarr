@@ -17,10 +17,10 @@ const convert = (value: unknown, path: (string | number)[], errors: PassthroughE
   if (Array.isArray(value)) {
     return value.map((item, index) => convert(item, [...path, index], errors));
   }
-  if (!isPlainObject(value)) {
-    return value;
-  }
+  return isPlainObject(value) ? convertObject(value, path, errors) : value;
+};
 
+const convertObject = (value: Record<string, unknown>, path: (string | number)[], errors: PassthroughError[]): Record<string, unknown> => {
   const out: Record<string, unknown> = {};
   const sourceKeys = new Map<string, string>();
   for (const [key, child] of Object.entries(value)) {
@@ -43,7 +43,7 @@ const convert = (value: unknown, path: (string | number)[], errors: PassthroughE
  */
 export const normalizePassthrough = (input: Record<string, unknown>, owned: OwnedKeys): PassthroughResult => {
   const errors: PassthroughError[] = [];
-  const value = convert(input, [], errors) as Record<string, unknown>;
+  const value = convertObject(input, [], errors);
 
   for (const key of Object.keys(value)) {
     const curated = owned[key];

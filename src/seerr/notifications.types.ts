@@ -1,26 +1,27 @@
 import { z } from "zod";
+import { SEERR_NOTIFICATION_AGENTS } from "../clients/seerr-client";
 import { passthroughSchema } from "./passthrough";
 
-/** Seerr's notification agents: one fixed settings object per agent, reached at `/settings/notifications/<agent>`. */
-export const SEERR_NOTIFICATION_AGENTS = [
-  "discord",
-  "email",
-  "gotify",
-  "ntfy",
-  "pushbullet",
-  "pushover",
-  "slack",
-  "telegram",
-  "webhook",
-  "webpush",
+export const SEERR_NOTIFICATION_EVENT_NAMES = [
+  "media_pending",
+  "media_approved",
+  "media_available",
+  "media_failed",
+  "media_declined",
+  "media_auto_approved",
+  "issue_created",
+  "issue_comment",
+  "issue_resolved",
+  "issue_reopened",
+  "media_auto_requested",
 ] as const;
-export type SeerrNotificationAgent = (typeof SEERR_NOTIFICATION_AGENTS)[number];
+export type SeerrNotificationEvent = (typeof SEERR_NOTIFICATION_EVENT_NAMES)[number];
 
 /**
  * Seerr's `Notification` enum (server/lib/notifications/index.ts, v3.5.2) as the YAML event names.
  * TEST_NOTIFICATION (32) is left out: Seerr sends test notifications whatever `types` says.
  */
-export const SEERR_NOTIFICATION_EVENTS = {
+export const SEERR_NOTIFICATION_EVENTS: Readonly<Record<SeerrNotificationEvent, number>> = {
   media_pending: 2,
   media_approved: 4,
   media_available: 8,
@@ -32,12 +33,7 @@ export const SEERR_NOTIFICATION_EVENTS = {
   issue_resolved: 1024,
   issue_reopened: 2048,
   media_auto_requested: 4096,
-} as const;
-export type SeerrNotificationEvent = keyof typeof SEERR_NOTIFICATION_EVENTS;
-export const SEERR_NOTIFICATION_EVENT_NAMES = Object.keys(SEERR_NOTIFICATION_EVENTS) as [
-  SeerrNotificationEvent,
-  ...SeerrNotificationEvent[],
-];
+};
 
 const SeerrNotificationSchema = z.object({
   type: z.enum(SEERR_NOTIFICATION_AGENTS),
