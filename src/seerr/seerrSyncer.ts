@@ -8,6 +8,7 @@ import { logger } from "../logger";
 import type { InputConfigSeerrInstance } from "../types/config.types";
 import { type ArrServersResult, syncRadarrServers, syncSonarrServers } from "./arrServers";
 import { syncMainSettings } from "./mainSettings";
+import { syncNotifications } from "./notifications";
 
 const NOT_SET_UP = "Seerr must be set up before configarr can manage it (no admin user yet, or api_key is wrong).";
 
@@ -54,6 +55,12 @@ export class SeerrSyncer {
 
     if (instance.sonarr_servers) {
       addServers(await syncSonarrServers(client.sonarrServers(), instance.sonarr_servers, dryRun));
+    }
+
+    if (instance.notifications) {
+      const notifications = await syncNotifications(client, instance.notifications, dryRun);
+      diffCollector.add(notifications.entries);
+      errors.push(...notifications.errors.map(({ agent, error }) => `notifications.${agent}: ${error}`));
     }
 
     return result(errors);

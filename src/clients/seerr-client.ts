@@ -10,6 +10,7 @@ import { Settings } from "../__generated__/seerr/Settings";
 import { Status } from "../__generated__/seerr/Status";
 import { KyHttpClient } from "../ky-client";
 import { logger } from "../logger";
+import type { SeerrNotificationAgent } from "../seerr/notifications.types";
 import { logConnectionError, validateClientParams } from "./connection";
 
 /** Seerr's own live tests run without a timeout; a hung media server must not stall the run. */
@@ -65,10 +66,40 @@ export type SeerrArrServerApi<Server> = {
   delete(id: number): Promise<unknown>;
 };
 
+/**
+ * One notification agent as GET returns it and POST replaces it. The spec omits `embedPoster`
+ * and types each agent's `options` narrowly; options are user passthrough, so they stay open here.
+ */
+export type SeerrNotificationAgentSettings = {
+  enabled?: boolean;
+  embedPoster?: boolean;
+  types?: number;
+  options?: Record<string, unknown>;
+};
+
+type AgentRoutes = {
+  get: () => Promise<SeerrNotificationAgentSettings>;
+  update: (settings: SeerrNotificationAgentSettings) => Promise<unknown>;
+};
+
+const notificationRoutes = (settings: Settings<unknown>): Record<SeerrNotificationAgent, AgentRoutes> => ({
+  discord: { get: settings.notificationsDiscordList, update: settings.notificationsDiscordCreate },
+  email: { get: settings.notificationsEmailList, update: settings.notificationsEmailCreate },
+  gotify: { get: settings.notificationsGotifyList, update: settings.notificationsGotifyCreate },
+  ntfy: { get: settings.notificationsNtfyList, update: settings.notificationsNtfyCreate },
+  pushbullet: { get: settings.notificationsPushbulletList, update: settings.notificationsPushbulletCreate },
+  pushover: { get: settings.notificationsPushoverList, update: settings.notificationsPushoverCreate },
+  slack: { get: settings.notificationsSlackList, update: settings.notificationsSlackCreate },
+  telegram: { get: settings.notificationsTelegramList, update: settings.notificationsTelegramCreate },
+  webhook: { get: settings.notificationsWebhookList, update: settings.notificationsWebhookCreate },
+  webpush: { get: settings.notificationsWebpushList, update: settings.notificationsWebpushCreate },
+});
+
 /** Seerr (experimental): a request manager configured through its `/api/v1/settings/*` routes. */
 export class SeerrClient {
   private settings: Settings<unknown>;
   private status: Status<unknown>;
+  private notifications: Record<SeerrNotificationAgent, AgentRoutes>;
 
   constructor(baseUrl: string, apiKey: string) {
     validateClientParams(baseUrl, apiKey, "SEERR");
@@ -81,6 +112,7 @@ export class SeerrClient {
 
     this.settings = new Settings(httpClient);
     this.status = new Status(httpClient);
+    this.notifications = notificationRoutes(this.settings);
   }
 
   async getMainSettings(): Promise<SeerrMainSettings> {
@@ -110,6 +142,15 @@ export class SeerrClient {
       update: (id, server) => this.settings.sonarrUpdate(id, server),
       delete: (id) => this.settings.sonarrDelete(id),
     };
+  }
+
+  async getNotificationAgent(agent: SeerrNotificationAgent): Promise<SeerrNotificationAgentSettings> {
+    return this.notifications[agent].get();
+  }
+
+  /** POST replaces the agent's settings as a whole. */
+  async updateNotificationAgent(agent: SeerrNotificationAgent, settings: SeerrNotificationAgentSettings): Promise<void> {
+    await this.notifications[agent].update(settings);
   }
 
   /** `/status` is public, so this checks reachability only; `/settings/*` access is checked by the syncer. */

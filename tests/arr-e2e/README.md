@@ -37,7 +37,7 @@ Each file cleans its *arr in `beforeAll`, snapshots the server-wide settings it 
 
 Every *arr that exposes `allowedHosts` rejects a host-settings write when authentication is not `enabled` and the list is empty, and Host Filtering reads the list once at process start. `seed-arr-config.sh` is the compose entrypoint for Sonarr (v4/v5), Radarr (v6/v7), Lidarr, Prowlarr and Chaptarr: before the image's own start command (`/init`, or Chaptarr's `/entrypoint.sh`) it merges `localhost,127.0.0.1,<service>` into `config.xml`, so the list is non-empty and container-to-container calls pass after any restart on retained volumes. Radarr v5 and Readarr have no `allowedHosts` field; Whisparr ships it in its `config.xml`.
 
-Seerr takes its API key from the `API_KEY` env var, but answers `/settings/*` with 403 until its setup wizard has created admin user id 1, and configarr does not run the wizard. `seed-seerr.sh` is its compose entrypoint: it starts Seerr, waits until `/api/v1/status` answers (migrations have created the `user` table by then), runs `insert or ignore` of admin user id 1 (`permissions=2`, `userType=2`) through `node:sqlite`, and then waits on the Seerr process. On a kept volume the row exists and nothing changes. The Seerr project's global setup waits for `/api/v1/settings/main` to return 200, so tests never see the unseeded instance. Test code never shells out to `docker`, so `SEERR_BASE_URL` / `SEERR_API_KEY` can point the suite at any set-up Seerr. `seerr.e2e.test.ts` snapshots main settings in `beforeAll` and posts the snapshot back (minus the read-only `apiKey`) in `afterAll`; Seerr deep-merges that POST, so every key the tests touched returns to its old value.
+Seerr takes its API key from the `API_KEY` env var, but answers `/settings/*` with 403 until its setup wizard has created admin user id 1, and configarr does not run the wizard. `seed-seerr.sh` is its compose entrypoint: it starts Seerr, waits until `/api/v1/status` answers (migrations have created the `user` table by then), runs `insert or ignore` of admin user id 1 (`permissions=2`, `userType=2`) through `node:sqlite`, and then waits on the Seerr process. On a kept volume the row exists and nothing changes. The Seerr project's global setup waits for `/api/v1/settings/main` to return 200, so tests never see the unseeded instance. Test code never shells out to `docker`, so `SEERR_BASE_URL` / `SEERR_API_KEY` can point the suite at any set-up Seerr. `seerr.e2e.test.ts` snapshots main settings in `beforeAll` and posts the snapshot back (minus the read-only `apiKey`) in `afterAll`; Seerr deep-merges that POST, so every key the tests touched returns to its old value. The notifications block snapshots every agent the same way; agent POSTs replace the whole agent, so posting each snapshot back restores it.
 
 ## Ports / API key
 
@@ -90,7 +90,7 @@ The download-client secret tests seed Deluge clients in Sonarr, so the *arr cont
 | `lidarr.e2e.test.ts`       | All Lidarr features + metadata profiles, `items[]` delay profiles (#481)                                             |
 | `prowlarr.e2e.test.ts`     | Tags, sync profiles, proxies, indexers, applications, download clients                                               |
 | `pipeline.e2e.test.ts`     | All six instances in one config.yml, twice, plus the cross-cutting instance `tags:` / `delete_unmanaged_tags:` block |
-| `seerr.e2e.test.ts`        | Seerr (experimental): main settings                                                                                  |
+| `seerr.e2e.test.ts`        | Seerr (experimental): main settings, notifications                                                                   |
 
 Per-*arr files are deliberately duplicated instead of generated from a shared factory: the payloads differ per app, and `if (kind === …)` in a test hides which app is actually being asserted. Only *arr-agnostic code is shared (`helpers.ts`, `config.ts`).
 
@@ -99,7 +99,7 @@ Per-*arr files are deliberately duplicated instead of generated from a shared fa
 Host settings run on Sonarr v5 and Radarr v7; v4/v5/v6 reject the v7/v5-only authentication block before other writes.
 The backup policy (`backup_folder`, `backup_interval`, `backup_retention`) is a separate part of `host_config` and runs on every app and version.
 Chaptarr runs the same suite as Readarr in `chaptarr.e2e.test.ts`; the compose stack exposes it as `CHAPTARR` on `18788`.
-Seerr has its own features and no column below: main settings are CUI (listed keys land in GET `/settings/main`, unlisted keys stay as they were, a dry run writes nothing).
+Seerr has its own features and no column below: main settings are CUI (listed keys land in GET `/settings/main`, unlisted keys stay as they were, a dry run writes nothing). Notification agents are CUI plus cleanup: listed keys land in GET `/settings/notifications/<agent>`, a reformatted webhook `jsonPayload` is no change, and `delete_unmanaged` disables a seeded enabled agent while `options`/`types` and ignored agents stay.
 
 Feature × arr × create / update / delete / idempotent (second run Diff Report `(up to date - no changes)` + GET). `C` create, `U` update, `D` delete, `I` idempotent. `—` not applicable.
 

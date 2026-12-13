@@ -2,7 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { logger } from "../logger";
 import { SeerrSyncer } from "./seerrSyncer";
 
-const seerrClient = { getMainSettings: vi.fn(), updateMainSettings: vi.fn(), radarrServers: vi.fn(), sonarrServers: vi.fn() };
+const seerrClient = {
+  getMainSettings: vi.fn(),
+  updateMainSettings: vi.fn(),
+  radarrServers: vi.fn(),
+  sonarrServers: vi.fn(),
+  getNotificationAgent: vi.fn(),
+  updateNotificationAgent: vi.fn(),
+};
 
 const arrApi = () => ({
   list: vi.fn(async () => []),
@@ -89,6 +96,30 @@ describe("SeerrSyncer", () => {
     expect(sonarr.delete).toHaveBeenCalledWith(0);
     expect(result.report.entries).toEqual([{ resourceType: "SeerrSonarrServer", name: "Old", action: "delete" }]);
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("non-4K Sonarr"));
+  });
+
+  it("syncs notifications and fails the instance at the end for a failed agent", async () => {
+    seerrClient.getMainSettings.mockResolvedValue({ applicationTitle: "Seerr" });
+    seerrClient.getNotificationAgent.mockResolvedValue({ enabled: false, types: 0, options: {} });
+    seerrClient.updateNotificationAgent.mockImplementation(async (agent: string) => {
+      if (agent === "discord") throw new Error("HTTP 400");
+    });
+
+    const result = await new SeerrSyncer().run(
+      {
+        ...instance,
+        notifications: {
+          data: [
+            { type: "discord", enabled: true },
+            { type: "slack", enabled: true },
+          ],
+        },
+      },
+      "main",
+    );
+
+    expect(result.report.entries).toEqual([expect.objectContaining({ resourceType: "SeerrNotification", name: "slack" })]);
+    expect(result.errors).toEqual(["notifications.discord: HTTP 400"]);
   });
 
   it("lets any other settings failure fail the instance", async () => {

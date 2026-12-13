@@ -4,8 +4,9 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { RadarrClient } from "../../src/clients/radarr-client";
-import type { SeerrMainSettings } from "../../src/clients/seerr-client";
+import type { SeerrMainSettings, SeerrNotificationAgentSettings } from "../../src/clients/seerr-client";
 import { SonarrClient } from "../../src/clients/sonarr-client";
+import { SEERR_NOTIFICATION_AGENTS, type SeerrNotificationAgent } from "../../src/seerr/notifications.types";
 import { arrConnection, E2E_API_KEY, E2E_ROOT_A, seerrConnection } from "./config";
 import {
   assertDiffUpToDate,
@@ -317,5 +318,97 @@ describe("seerr arr servers cleanup", () => {
     const second = await syncConfig(config, first.workspace);
     assertDiffUpToDate(second.result, ["SEERR"]);
     expect(await radarrApi.list()).toEqual(servers);
+  });
+});
+
+describe("seerr notifications", () => {
+  const client = createSeerrClient();
+  const snapshot = new Map<SeerrNotificationAgent, SeerrNotificationAgentSettings>();
+
+  beforeAll(async () => {
+    for (const agent of SEERR_NOTIFICATION_AGENTS) {
+      snapshot.set(agent, await client.getNotificationAgent(agent));
+    }
+  });
+
+  afterAll(async () => {
+    // POST replaces an agent as a whole, so posting the snapshot puts each agent back.
+    for (const [agent, settings] of snapshot) {
+      await client.updateNotificationAgent(agent, settings);
+    }
+  });
+
+  const PAYLOAD = '{"event":"{{event}}","subject":"{{subject}}"}';
+  const notifications = (discordEvents: string[], webhookUrl: string, jsonPayload: string) => ({
+    data: [
+      {
+        type: "discord",
+        enabled: true,
+        embed_poster: false,
+        events: discordEvents,
+        options: { webhook_url: webhookUrl, bot_username: "e2e" },
+      },
+      { type: "webhook", enabled: true, events: ["media_available"], options: { webhookUrl: "http://hook.invalid/e2e", jsonPayload } },
+    ],
+  });
+
+  test("create, update, then an idempotent second run", async () => {
+    const created = await syncConfig(
+      seerrConfig({
+        notifications: notifications(["media_pending", "media_available"], "https://discord.invalid/api/webhooks/1/first", PAYLOAD),
+      }),
+    );
+    assertPipelineSucceeded(created.result, ["SEERR"]);
+    assertNoErrorLogs(created.result);
+    expect(created.result.stdout).toContain("SeerrNotification");
+    expect(created.result.stdout).not.toContain("webhooks/1/first");
+    const discord = await client.getNotificationAgent("discord");
+    expect(discord).toMatchObject({
+      enabled: true,
+      embedPoster: false,
+      types: 2 + 8,
+      options: { webhookUrl: "https://discord.invalid/api/webhooks/1/first", botUsername: "e2e" },
+    });
+    // Option keys the config leaves out keep their server values.
+    expect(discord.options?.enableMentions).toBe(snapshot.get("discord")?.options?.enableMentions);
+    expect(await client.getNotificationAgent("webhook")).toMatchObject({ enabled: true, types: 8, options: { jsonPayload: PAYLOAD } });
+
+    // Same payload, other whitespace and key order: no change for the webhook.
+    const reformatted = '{\n  "subject": "{{subject}}",\n  "event": "{{event}}"\n}';
+    const updatedConfig = seerrConfig({
+      notifications: notifications(["media_approved"], "https://discord.invalid/api/webhooks/1/second", reformatted),
+    });
+    const updated = await syncConfig(updatedConfig, created.workspace);
+    assertPipelineSucceeded(updated.result, ["SEERR"]);
+    expect(await client.getNotificationAgent("discord")).toMatchObject({
+      types: 4,
+      options: { webhookUrl: "https://discord.invalid/api/webhooks/1/second" },
+    });
+    expect((await client.getNotificationAgent("webhook")).options?.jsonPayload).toBe(PAYLOAD);
+
+    const second = await syncConfig(updatedConfig, created.workspace);
+    assertDiffUpToDate(second.result, ["SEERR"]);
+  });
+
+  test("delete_unmanaged disables enabled agents outside data and ignore", async () => {
+    const slack = { ...snapshot.get("slack"), enabled: true, types: 8, options: { webhookUrl: "https://hooks.slack.invalid/e2e" } };
+    await client.updateNotificationAgent("slack", slack);
+    await client.updateNotificationAgent("gotify", {
+      ...snapshot.get("gotify"),
+      enabled: true,
+      types: 2,
+      options: { url: "http://gotify.invalid", token: "e2e", priority: 0 },
+    });
+
+    const config = seerrConfig({
+      notifications: { data: [{ type: "discord", enabled: true }], delete_unmanaged: { enabled: true, ignore: ["gotify", "webhook"] } },
+    });
+    const cleaned = await syncConfig(config);
+    assertPipelineSucceeded(cleaned.result, ["SEERR"]);
+    expect(await client.getNotificationAgent("slack")).toEqual({ ...slack, enabled: false });
+    expect((await client.getNotificationAgent("gotify")).enabled).toBe(true);
+
+    const second = await syncConfig(config, cleaned.workspace);
+    assertDiffUpToDate(second.result, ["SEERR"]);
   });
 });
