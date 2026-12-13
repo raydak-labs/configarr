@@ -29,7 +29,7 @@ const clientWith = () => ({
   updateJellyfinSettings: vi.fn(async () => undefined),
   getJellyfinLibraries: vi.fn(async () => libraries),
   syncJellyfinLibraries: vi.fn(async () => libraries),
-  updateJellyfinLibrary: vi.fn(async () => undefined),
+  updateJellyfinLibrary: vi.fn(async (_id: string, _enabled: boolean): Promise<void> => undefined),
 });
 
 const config = (input: Record<string, unknown>) =>
@@ -224,6 +224,20 @@ describe("syncMediaServer", () => {
       expect(result.errors).toEqual([
         "media_server.libraries: Seerr's library sync failed (HTTP 500; Seerr answers 500 when jellyfin has no libraries); libraries skipped.",
       ]);
+    });
+
+    it("reports a rejected library update as a value error and still updates the others", async () => {
+      client.updateJellyfinLibrary.mockImplementation(async (id: string) => {
+        if (id === "m") throw httpError(500);
+      });
+
+      const result = await run({ libraries: ["Shows"] });
+
+      expect(client.updateJellyfinLibrary.mock.calls).toEqual([
+        ["m", false],
+        ["s", true],
+      ]);
+      expect(result.errors).toEqual(["media_server.libraries: Seerr rejected disabling 'Movies' (HTTP 500)."]);
     });
 
     it("keeps the settings entry when the libraries step fails", async () => {

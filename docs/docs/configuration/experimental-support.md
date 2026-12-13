@@ -621,7 +621,11 @@ Omit the block to leave the media server untouched.
 - `libraries` is the full set of enabled libraries: listed libraries are enabled, every other library
   is disabled. Configarr refreshes Seerr's library list first when a listed name is unknown or the
   connection changed. If a listed name is still unknown afterwards, no library is changed and the
-  error lists the known names. Omit `libraries` to leave them as they are.
+  error lists the known names. A library Seerr refuses to enable or disable is reported as an error;
+  the other libraries still change. Omit `libraries` to leave them as they are.
+- A dry run reads the current settings and Seerr's stored library list and reports the differences;
+  it writes nothing and does not refresh the library list, so a library Seerr does not know yet is
+  not in the report.
 
 ```yaml title="config.yml"
 seerr:

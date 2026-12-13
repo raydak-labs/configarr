@@ -126,11 +126,17 @@ async function syncLibraries(
     return skipped(`media_server.libraries: ${config.type} has no library named ${names} (known: ${known}); libraries skipped.`);
   }
 
+  const errors: string[] = [];
   for (const library of libraries) {
     const enabled = wanted.includes(library.name);
-    if (library.enabled !== enabled) await client.updateJellyfinLibrary(library.id, enabled);
+    if (library.enabled === enabled) continue;
+    try {
+      await client.updateJellyfinLibrary(library.id, enabled);
+    } catch (error: unknown) {
+      errors.push(libraryUpdateFailure(library.name, enabled, error));
+    }
   }
-  return { entries: libraryEntries(libraries, wanted), errors: [] };
+  return { entries: libraryEntries(libraries, wanted), errors };
 }
 
 const serverLabel = (config: MediaServerConfig): string => (config.type === "emby" ? "Emby" : "Jellyfin");
@@ -152,4 +158,10 @@ const librarySyncFailure = (config: MediaServerConfig, error: unknown): string =
   // Seerr v3.5.2 answers a server with zero libraries with 500 UNKNOWN instead of its documented 404.
   const hint = status === 500 ? `; Seerr answers 500 when ${config.type} has no libraries` : "";
   return `${prefix} (HTTP ${status}${hint}); libraries skipped.`;
+};
+
+const libraryUpdateFailure = (name: string, enabled: boolean, error: unknown): string => {
+  const status = httpStatus(error);
+  const detail = status === undefined ? errorDetail(error) : `HTTP ${status}`;
+  return `media_server.libraries: Seerr rejected ${enabled ? "enabling" : "disabling"} '${name}' (${detail}).`;
 };
