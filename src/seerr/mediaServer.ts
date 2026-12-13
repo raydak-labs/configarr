@@ -23,10 +23,7 @@ const MEDIA_SERVER_TYPES: Record<number, string> = { 1: "plex", 2: "jellyfin", 3
 /** A change to these can point Seerr at another server or library set, so the stored library list may be stale. */
 const CONNECTION_FIELDS = new Set(["ip", "port", "useSsl", "urlBase", "apiKey"]);
 
-const skipped = (error: string): MediaServerResult => {
-  logger.warn(error);
-  return { entries: [], errors: [error] };
-};
+const skipped = (error: string): MediaServerResult => ({ entries: [], errors: [error] });
 
 /** The writable Jellyfin/Emby settings `config` sets; an omitted `api_key`/`external_url` keeps the current value. */
 const desiredSettings = (config: MediaServerConfig): Record<string, unknown> => {

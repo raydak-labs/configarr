@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { logger } from "../logger";
 import { syncMediaServer } from "./mediaServer";
 import { MediaServerConfigSchema } from "./mediaServer.types";
 
@@ -41,6 +42,7 @@ describe("syncMediaServer", () => {
   let client: ReturnType<typeof clientWith>;
 
   beforeEach(() => {
+    vi.clearAllMocks();
     client = clientWith();
   });
 
@@ -53,6 +55,8 @@ describe("syncMediaServer", () => {
     });
     expect(client.getJellyfinSettings).not.toHaveBeenCalled();
     expect(client.updateJellyfinSettings).not.toHaveBeenCalled();
+    // run.ts logs value errors; logging here too would print each twice.
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
   describe("settings", () => {
