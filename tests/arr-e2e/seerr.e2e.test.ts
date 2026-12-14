@@ -8,6 +8,7 @@ import { RadarrClient } from "../../src/clients/radarr-client";
 import {
   SEERR_NOTIFICATION_AGENTS,
   type SeerrArrServerApi,
+  type SeerrJellyfinSettings,
   type SeerrNotificationAgent,
   type SeerrNotificationAgentSettings,
 } from "../../src/clients/seerr-client";
@@ -111,16 +112,33 @@ describe("seerr media server", () => {
   const stub = jellyfinStubConnection();
   const JELLYFIN = 2;
   let originalType: number | undefined;
+  let originalJellyfin: SeerrJellyfinSettings | undefined;
 
   beforeAll(async () => {
     // configarr only asserts the type; a real instance gets it from the setup wizard.
     originalType = (await client.getMainSettings()).mediaServerType;
+    originalJellyfin = await client.getJellyfinSettings();
     await client.updateMainSettings({ mediaServerType: JELLYFIN });
+    // Start apart from `created`, so a rerun after an interrupted create still writes.
+    const { hostname, port, useSsl, baseUrl } = splitUrl(stub.seerrUrl);
+    await client.updateJellyfinSettings({
+      ip: hostname,
+      port,
+      useSsl,
+      urlBase: baseUrl,
+      apiKey: stub.token,
+      externalHostname: "https://jellyfin-e2e-seed.example.com",
+    });
     await takeJellyfinStubRequests();
   });
 
   afterAll(async () => {
-    // The Jellyfin block and stub libraries stay: Seerr cannot POST an unreachable server back, and nothing else reads them.
+    // Seerr live-tests every POST, so only a configured, reachable baseline can be written back; libraries ride along.
+    if (originalJellyfin?.ip) {
+      await client.updateJellyfinSettings({ ...originalJellyfin }).catch((error: unknown) => {
+        console.warn(`Could not restore Seerr Jellyfin settings: ${String(error)}`);
+      });
+    }
     await client.updateMainSettings({ mediaServerType: originalType });
   });
 
@@ -134,7 +152,6 @@ describe("seerr media server", () => {
       .sort();
   const paths = (requests: JellyfinStubRequest[]) => requests.map((request) => `${request.method} ${request.path}`);
 
-  // A rerun on a kept volume starts from the updated state, which the create config still differs from.
   const created = mediaServer({ external_url: "https://jellyfin-e2e.example.com", libraries: ["E2E Movies"] });
   const updated = mediaServer({ external_url: "https://jellyfin-e2e-updated.example.com", libraries: ["E2E Shows"] });
 
