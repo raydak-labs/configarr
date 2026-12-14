@@ -133,7 +133,7 @@ async function syncArrServers<
 
 /**
  * Delete every server whose name is not kept. Configured names are always kept, so servers that
- * failed to test, resolve or match unambiguously survive. Ids are positional, so the highest goes first.
+ * failed to test, resolve or match unambiguously survive.
  * Returns the servers deleted (or, on a dry run, that would be).
  */
 async function deleteUnmanaged<Config, Desired, Server extends { id?: number; name: string }>(

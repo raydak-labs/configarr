@@ -225,7 +225,6 @@ describe("seerr arr servers", () => {
 
   const deleteE2eServers = async () => {
     for (const api of [radarrApi, sonarrApi]) {
-      // Ids are positional; delete from the end so earlier ids stay valid.
       const servers = (await api.list()).filter((server) => server.name.startsWith("e2e-")).reverse();
       for (const server of servers) if (server.id !== undefined) await api.delete(server.id);
     }
@@ -384,7 +383,6 @@ describe("seerr arr servers cleanup", () => {
     });
 
   const deleteOwnServers = async () => {
-    // Ids are positional; delete from the end so earlier ids stay valid.
     const own = (await radarrApi.list()).filter((server) => server.name.startsWith("e2e-") || server.name === KEPT).reverse();
     for (const server of own) if (server.id !== undefined) await radarrApi.delete(server.id);
   };
