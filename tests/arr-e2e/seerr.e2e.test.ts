@@ -36,13 +36,14 @@ type ArrServer = { id?: number; name: string; isDefault?: boolean };
 
 /**
  * Seerr clears the other servers' default flag when one becomes default. Snapshot the non-e2e defaults
- * before a suite changes them; the returned function sets them back by the current ids.
+ * before a suite changes them; the returned function sets them back. Matched by id, since names may repeat;
+ * Seerr keeps an id across deletes of other servers.
  */
 const keepDefaults = async <Server extends ArrServer>(api: SeerrArrServerApi<Server>) => {
-  const defaults = new Set((await api.list()).filter((server) => server.isDefault && !server.name.startsWith("e2e-")).map((s) => s.name));
+  const defaults = new Set((await api.list()).filter((server) => server.isDefault && !server.name.startsWith("e2e-")).map((s) => s.id));
   return async () => {
     for (const { id, ...server } of await api.list()) {
-      if (id !== undefined && !server.isDefault && defaults.has(server.name)) await api.update(id, { ...server, isDefault: true });
+      if (id !== undefined && !server.isDefault && defaults.has(id)) await api.update(id, { ...server, isDefault: true });
     }
   };
 };
