@@ -18,9 +18,11 @@ import {
   type InputConfigRemotePath,
   type InputConfigSchema,
   InputConfigSchemaSchema,
+  type InputConfigSeerrInstance,
+  InputConfigSeerrInstanceSchema,
   type MergedConfigInstance,
 } from "./types/config.types";
-import { ConfigValidationError, validateConfig as validateConfigData } from "./validation";
+import { ConfigValidationError, isRecord, validateConfig as validateConfigData } from "./validation";
 
 let config: ConfigSchema | undefined;
 let secrets: any;
@@ -95,7 +97,7 @@ export const getConfig = (): ConfigSchema => {
 
   const inputConfig = validateConfigData(InputConfigSchemaSchema, rawConfig, "config file") as InputConfigSchema;
 
-  config = transformConfig(inputConfig);
+  config = { ...transformConfig(inputConfig), seerr: parseSeerrInstances(isRecord(rawConfig) ? rawConfig.seerr : undefined) };
 
   return config;
 };
@@ -187,8 +189,28 @@ export const getSecrets = () => {
   return secrets;
 };
 
+/**
+ * Lenient root validation returns the raw config when any part fails, and Seerr's schemas transform
+ * their input (camelCase passthrough, Telegram's `botAPI`), so each raw Seerr instance is parsed on its
+ * own. One that does not parse is skipped with a configuration error instead of reaching the syncer raw.
+ */
+export const parseSeerrInstances = (raw: unknown): Record<string, InputConfigSeerrInstance> | undefined => {
+  if (!isRecord(raw)) return undefined;
+  const instances: Record<string, InputConfigSeerrInstance> = {};
+  for (const [name, instance] of Object.entries(raw)) {
+    const result = InputConfigSeerrInstanceSchema.safeParse(instance);
+    if (result.success) {
+      instances[name] = result.data;
+    } else {
+      const issues = result.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ");
+      logger.error(`Seerr instance '${name}' has an invalid configuration and is skipped: ${issues}`);
+    }
+  }
+  return instances;
+};
+
 // 2024-09-30: Recyclarr assign_scores_to adjustments
-export const transformConfig = (input: InputConfigSchema): ConfigSchema => {
+export const transformConfig =(input: InputConfigSchema): ConfigSchema => {
   // Only normalizes custom_formats/include - quality_profiles isn't resolved to the fully
   // defaulted ConfigQualityProfile shape until mergeConfigsAndTemplates runs per-instance, so
   // this returns InputConfigArrInstance (with those two fields upgraded to their Config*

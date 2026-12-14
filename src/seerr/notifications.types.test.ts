@@ -49,6 +49,21 @@ describe("SeerrNotificationsSchema", () => {
     ]);
   });
 
+  it("maps Telegram's bot_api to botAPI and keeps an explicit botAPI", () => {
+    const options = (input: Record<string, unknown>, type = "telegram") =>
+      SeerrNotificationsSchema.parse({ data: [{ type, options: input }] }).data?.[0]?.options;
+
+    expect(options({ bot_api: "t", chat_id: "1" })).toEqual({ botAPI: "t", chatId: "1" });
+    expect(options({ botAPI: "t" })).toEqual({ botAPI: "t" });
+    expect(options({ bot_api: "t" }, "discord")).toEqual({ botApi: "t" });
+  });
+
+  it("rejects bot_api and botAPI together", () => {
+    expect(issues({ data: [{ type: "telegram", options: { bot_api: "a", botAPI: "b" } }] })).toEqual([
+      "data.0.options.botAPI: 'bot_api' and 'botAPI' are the same key; set it once.",
+    ]);
+  });
+
   it("rejects an unknown agent in delete_unmanaged.ignore", () => {
     expect(issues({ delete_unmanaged: { enabled: true, ignore: ["matrix"] } })).toEqual([
       expect.stringMatching(/^delete_unmanaged\.ignore\.0: /),

@@ -2,6 +2,8 @@ import { isDeepStrictEqual } from "node:util";
 import { errorMessage } from "../clients/connection";
 import { SEERR_NOTIFICATION_AGENTS, type SeerrNotificationAgent, type SeerrNotificationAgentSettings } from "../clients/seerr-client";
 import type { DiffEntry, FieldChange } from "../diffReport/diffReport.types";
+import { isSecretFieldName, SECRET_MASK } from "../diffReport/redactSecrets";
+import { isRecord } from "../validation";
 import {
   SEERR_NOTIFICATION_EVENT_NAMES,
   SEERR_NOTIFICATION_EVENTS,
@@ -56,9 +58,31 @@ const diffAgent = (current: SeerrNotificationAgentSettings, config: SeerrNotific
   }
   for (const [key, to] of Object.entries(config.options ?? {})) {
     const from = current.options?.[key];
-    if (!optionEqual(key, from, to)) changes.push({ field: `options.${key}`, from, to });
+    if (!optionEqual(key, from, to)) changes.push({ field: `options.${key}`, from: reported(key, from), to: reported(key, to) });
   }
   return changes;
+};
+
+const SECRET_HEADER = /auth|cookie|session/i;
+
+/** Webhook custom headers are `{ key, value }` pairs; the header name decides whether its value is a secret. */
+const maskHeaders = (headers: unknown): unknown =>
+  Array.isArray(headers)
+    ? headers.map((header) =>
+        isRecord(header) && typeof header.key === "string" && (isSecretFieldName(header.key) || SECRET_HEADER.test(header.key))
+          ? { ...header, value: SECRET_MASK }
+          : header,
+      )
+    : headers;
+
+/**
+ * How an option value appears in the diff report; the POST still sends the configured value.
+ * The report's own redaction goes by field names, which header values and a webhook payload's text do not carry.
+ */
+const reported = (key: string, value: unknown): unknown => {
+  if (key === "customHeaders") return maskHeaders(value);
+  if (key === "jsonPayload" && value !== undefined && value !== "") return SECRET_MASK;
+  return value;
 };
 
 /** The agent as POST must send it: the current settings with the configured keys laid over them. */

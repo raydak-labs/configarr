@@ -1,6 +1,6 @@
 import type { MainSettings } from "../__generated__/seerr/data-contracts";
 import { getClient } from "../clients/client";
-import { httpStatus } from "../clients/connection";
+import { errorMessage, httpStatus } from "../clients/connection";
 import { DiffCollector } from "../diffReport/diffCollector";
 import type { InstanceRunResult } from "../diffReport/diffReport.types";
 import { getEnvs } from "../env";
@@ -16,8 +16,8 @@ const NOT_SET_UP = "Seerr must be set up before configarr can manage it (no admi
 
 export class SeerrSyncer {
   /**
-   * Run synchronization for a Seerr instance. Expected failures come back in `errors`;
-   * anything else throws and fails the instance as for the other apps.
+   * Run synchronization for a Seerr instance. Feature failures come back in `errors` beside the
+   * report; only a failed first settings read throws and fails the instance as for the other apps.
    */
   async run(instance: InputConfigSeerrInstance, instanceName: string): Promise<InstanceRunResult> {
     const client = getClient("SEERR");
@@ -41,31 +41,27 @@ export class SeerrSyncer {
     const dryRun = getEnvs().DRY_RUN;
     const errors: string[] = [];
 
-    if (instance.main_settings) {
-      diffCollector.add(await syncMainSettings(client, main, instance.main_settings, dryRun));
-    }
-
-    const add = (feature: SeerrFeatureResult) => {
-      diffCollector.add(feature.entries);
-      errors.push(...feature.errors);
-      for (const warning of feature.warnings ?? []) logger.warn(warning);
+    // A feature that throws (an unreachable Seerr, a failed list read) fails the instance but keeps
+    // the entries earlier features reported, and later features still run.
+    const add = async (feature: string, sync: () => Promise<SeerrFeatureResult>) => {
+      let result: SeerrFeatureResult;
+      try {
+        result = await sync();
+      } catch (error: unknown) {
+        errors.push(`${feature}: ${errorMessage(error)}`);
+        return;
+      }
+      diffCollector.add(result.entries);
+      errors.push(...result.errors);
+      for (const warning of result.warnings ?? []) logger.warn(warning);
     };
 
-    if (instance.radarr_servers) {
-      add(await syncRadarrServers(client.radarrServers(), instance.radarr_servers, dryRun));
-    }
-
-    if (instance.sonarr_servers) {
-      add(await syncSonarrServers(client.sonarrServers(), instance.sonarr_servers, dryRun));
-    }
-
-    if (instance.media_server) {
-      add(await syncMediaServer(client, main, instance.media_server, dryRun));
-    }
-
-    if (instance.notifications) {
-      add(await syncNotifications(client, instance.notifications, dryRun));
-    }
+    const { main_settings, radarr_servers, sonarr_servers, media_server, notifications } = instance;
+    if (main_settings) await add("main_settings", () => syncMainSettings(client, main, main_settings, dryRun));
+    if (radarr_servers) await add("radarr_servers", () => syncRadarrServers(client.radarrServers(), radarr_servers, dryRun));
+    if (sonarr_servers) await add("sonarr_servers", () => syncSonarrServers(client.sonarrServers(), sonarr_servers, dryRun));
+    if (media_server) await add("media_server", () => syncMediaServer(client, main, media_server, dryRun));
+    if (notifications) await add("notifications", () => syncNotifications(client, notifications, dryRun));
 
     return result(errors);
   }

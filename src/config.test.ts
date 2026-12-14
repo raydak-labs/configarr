@@ -1,7 +1,7 @@
 import path from "node:path";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import yaml from "yaml";
-import { getSecrets, resetSecretsCache, transformConfig, validateConfig as validateMergedConfig } from "./config";
+import { getSecrets, parseSeerrInstances, resetSecretsCache, transformConfig, validateConfig as validateMergedConfig } from "./config";
 import { mergeConfigsAndTemplates } from "./configMerge";
 import { isTrashQualityDefinition } from "./configTemplates";
 import * as env from "./env";
@@ -285,6 +285,26 @@ seerr:
     );
 
     expect(result.error?.issues.map((issue) => issue.message)).toEqual([message]);
+  });
+
+  test("parseSeerrInstances normalizes valid raw instances and skips invalid ones with an error", () => {
+    const errorSpy = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+    const raw = yaml.parse(`
+good:
+  base_url: http://seerr:5055
+  api_key: test
+  main_settings:
+    default_permissions: 32
+bad:
+  base_url: http://seerr:5055
+`);
+
+    expect(parseSeerrInstances(raw)).toEqual({
+      good: { base_url: "http://seerr:5055", api_key: "test", main_settings: { defaultPermissions: 32 } },
+    });
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("Seerr instance 'bad' has an invalid configuration and is skipped"));
+    expect(parseSeerrInstances(undefined)).toBeUndefined();
+    errorSpy.mockRestore();
   });
 
   test("transformConfig passes seerr through untouched", () => {

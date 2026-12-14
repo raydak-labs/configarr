@@ -139,6 +139,49 @@ describe("SeerrSyncer", () => {
     expect(result.errors).toEqual(["notifications.discord: HTTP 400"]);
   });
 
+  it("keeps earlier entries and runs later features when a server list read fails", async () => {
+    seerrClient.getMainSettings.mockResolvedValue({ applicationTitle: "Seerr" });
+    seerrClient.getNotificationAgent.mockResolvedValue({ enabled: false, types: 0, options: {} });
+    seerrClient.updateNotificationAgent.mockResolvedValue(undefined);
+    const radarr = arrApi();
+    radarr.list.mockRejectedValue(new Error("HTTP 500"));
+    seerrClient.radarrServers.mockReturnValue(radarr);
+
+    const result = await new SeerrSyncer().run(
+      {
+        ...instance,
+        main_settings: { applicationTitle: "Configarr" },
+        radarr_servers: { data: [server("Radarr")] },
+        notifications: { data: [{ type: "slack", enabled: true }] },
+      },
+      "main",
+    );
+
+    expect(result.report.entries).toEqual([
+      expect.objectContaining({ resourceType: "SeerrMainSettings" }),
+      expect.objectContaining({ resourceType: "SeerrNotification", name: "slack" }),
+    ]);
+    expect(result.errors).toEqual(["radarr_servers: HTTP 500"]);
+  });
+
+  it("reports a failed main_settings write with its entry and still runs later features", async () => {
+    seerrClient.getMainSettings.mockResolvedValue({ applicationTitle: "Seerr" });
+    seerrClient.updateMainSettings.mockRejectedValueOnce(new Error("HTTP 500"));
+    seerrClient.getNotificationAgent.mockResolvedValue({ enabled: false, types: 0, options: {} });
+    seerrClient.updateNotificationAgent.mockResolvedValue(undefined);
+
+    const result = await new SeerrSyncer().run(
+      { ...instance, main_settings: { applicationTitle: "Configarr" }, notifications: { data: [{ type: "slack", enabled: true }] } },
+      "main",
+    );
+
+    expect(result.report.entries).toEqual([
+      expect.objectContaining({ resourceType: "SeerrMainSettings" }),
+      expect.objectContaining({ resourceType: "SeerrNotification" }),
+    ]);
+    expect(result.errors).toEqual(["main_settings: Seerr rejected the update (HTTP 500)"]);
+  });
+
   it("lets any other settings failure fail the instance", async () => {
     seerrClient.getMainSettings.mockRejectedValue(httpError(500));
 

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SeerrNotificationAgent, SeerrNotificationAgentSettings } from "../clients/seerr-client";
+import { SECRET_MASK } from "../diffReport/redactSecrets";
 import { eventsToTypes, syncNotifications, typesToEvents } from "./notifications";
 
 const disabled = { enabled: false, embedPoster: true, types: 0, options: {} };
@@ -110,9 +111,36 @@ describe("syncNotifications", () => {
       { data: [{ type: "webhook", options: { jsonPayload: '{"a":2,"b":{"c":[1,2]}}' } }] },
       false,
     );
-    expect(changed.entries[0]?.fieldChanges).toEqual([
-      { field: "options.jsonPayload", from: '{"a":1,"b":{"c":[1,2]}}', to: '{"a":2,"b":{"c":[1,2]}}' },
+    // The payload can carry secrets under any key, so the report masks it; the POST sends it as written.
+    expect(changed.entries[0]?.fieldChanges).toEqual([{ field: "options.jsonPayload", from: SECRET_MASK, to: SECRET_MASK }]);
+    expect(client.updateNotificationAgent).toHaveBeenCalledWith(
+      "webhook",
+      expect.objectContaining({ options: expect.objectContaining({ jsonPayload: '{"a":2,"b":{"c":[1,2]}}' }) }),
+    );
+  });
+
+  it("masks custom header values by header name in the report only", async () => {
+    const client = fakeClient({ webhook: disabled });
+    const customHeaders = [
+      { key: "Authorization", value: "Bearer s3cret" },
+      { key: "X-Api-Key", value: "k3y" },
+      { key: "X-Source", value: "configarr" },
+    ];
+
+    const result = await syncNotifications(client, { data: [{ type: "webhook", options: { customHeaders } }] }, false);
+
+    expect(result.entries[0]?.fieldChanges).toEqual([
+      {
+        field: "options.customHeaders",
+        from: undefined,
+        to: [
+          { key: "Authorization", value: SECRET_MASK },
+          { key: "X-Api-Key", value: SECRET_MASK },
+          { key: "X-Source", value: "configarr" },
+        ],
+      },
     ]);
+    expect(client.updateNotificationAgent).toHaveBeenCalledWith("webhook", expect.objectContaining({ options: { customHeaders } }));
   });
 
   it("reports the diff and writes nothing on a dry run", async () => {
