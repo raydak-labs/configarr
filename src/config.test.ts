@@ -307,6 +307,13 @@ bad:
     errorSpy.mockRestore();
   });
 
+  test("parseSeerrInstances keeps an instance named __proto__ as an own property", () => {
+    const instances = parseSeerrInstances(yaml.parse("__proto__:\n  base_url: http://seerr:5055\n  api_key: test\n"));
+
+    expect(Object.getPrototypeOf(instances)).toBe(Object.prototype);
+    expect(Object.entries(instances ?? {})).toEqual([["__proto__", { base_url: "http://seerr:5055", api_key: "test" }]]);
+  });
+
   test("transformConfig passes seerr through untouched", () => {
     const cfg = InputConfigSchemaSchema.parse(yaml.parse("seerr:\n  main:\n    base_url: http://seerr:5055\n    api_key: test\n"));
 

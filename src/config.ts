@@ -196,17 +196,18 @@ export const getSecrets = () => {
  */
 export const parseSeerrInstances = (raw: unknown): Record<string, InputConfigSeerrInstance> | undefined => {
   if (!isRecord(raw)) return undefined;
-  const instances: Record<string, InputConfigSeerrInstance> = {};
+  const instances: [string, InputConfigSeerrInstance][] = [];
   for (const [name, instance] of Object.entries(raw)) {
     const result = InputConfigSeerrInstanceSchema.safeParse(instance);
     if (result.success) {
-      instances[name] = result.data;
+      instances.push([name, result.data]);
     } else {
       const issues = result.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ");
       logger.error(`Seerr instance '${name}' has an invalid configuration and is skipped: ${issues}`);
     }
   }
-  return instances;
+  // fromEntries defines own properties, so an instance named `__proto__` is kept instead of setting the prototype.
+  return Object.fromEntries(instances);
 };
 
 // 2024-09-30: Recyclarr assign_scores_to adjustments
