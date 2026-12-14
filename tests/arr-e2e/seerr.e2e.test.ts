@@ -7,11 +7,13 @@ import type { MainSettings } from "../../src/__generated__/seerr/data-contracts"
 import { RadarrClient } from "../../src/clients/radarr-client";
 import {
   SEERR_NOTIFICATION_AGENTS,
+  type SeerrArrServerApi,
   type SeerrNotificationAgent,
   type SeerrNotificationAgentSettings,
 } from "../../src/clients/seerr-client";
 import { SonarrClient } from "../../src/clients/sonarr-client";
-import { arrConnection, E2E_API_KEY, E2E_ROOT_A, seerrConnection } from "./config";
+import { splitUrl } from "../../src/seerr/url";
+import { arrConnection, E2E_ROOT_A, seerrConnection } from "./config";
 import {
   assertDiffUpToDate,
   assertNoErrorLogs,
@@ -26,6 +28,24 @@ import {
 } from "./helpers";
 
 const seerrConfig = (instance: Record<string, unknown>) => ({ telemetry: false, seerr: { e2e: { ...seerrConnection(), ...instance } } });
+
+const RADARR = arrConnection("RADARR");
+const SONARR = arrConnection("SONARR");
+
+type ArrServer = { id?: number; name: string; isDefault?: boolean };
+
+/**
+ * Seerr clears the other servers' default flag when one becomes default. Snapshot the non-e2e defaults
+ * before a suite changes them; the returned function sets them back by the current ids.
+ */
+const keepDefaults = async <Server extends ArrServer>(api: SeerrArrServerApi<Server>) => {
+  const defaults = new Set((await api.list()).filter((server) => server.isDefault && !server.name.startsWith("e2e-")).map((s) => s.name));
+  return async () => {
+    for (const { id, ...server } of await api.list()) {
+      if (id !== undefined && !server.isDefault && defaults.has(server.name)) await api.update(id, { ...server, isDefault: true });
+    }
+  };
+};
 
 describe("seerr main settings", () => {
   const client = createSeerrClient();
@@ -122,11 +142,12 @@ describe("seerr media server", () => {
     assertPipelineSucceeded(create.result, ["SEERR"]);
     assertNoErrorLogs(create.result);
     expect(create.result.stdout).toContain("SeerrMediaServer");
+    const { hostname, port, useSsl, baseUrl } = splitUrl(stub.seerrUrl);
     expect(await client.getJellyfinSettings()).toMatchObject({
-      ip: "jellyfin-stub",
-      port: 8096,
-      useSsl: false,
-      urlBase: "",
+      ip: hostname,
+      port,
+      useSsl,
+      urlBase: baseUrl,
       externalHostname: "https://jellyfin-e2e.example.com",
       apiKey: stub.token,
       serverId: "e2e-jellyfin-stub",
@@ -167,8 +188,9 @@ describe("seerr arr servers", () => {
   // Seerr reaches the arrs over the compose network, not through the host ports configarr uses.
   const radarrUrl = "http://radarr:7878";
   const sonarrUrl = "http://sonarr:8989";
-  const radarr = new RadarrClient(arrConnection("RADARR").baseUrl, E2E_API_KEY);
-  const sonarr = new SonarrClient(arrConnection("SONARR").baseUrl, E2E_API_KEY);
+  const radarr = new RadarrClient(RADARR.baseUrl, RADARR.apiKey);
+  const sonarr = new SonarrClient(SONARR.baseUrl, SONARR.apiKey);
+  const restoreDefaults: (() => Promise<void>)[] = [];
   const createdRootFolders: { arr: RadarrClient | SonarrClient; id: string }[] = [];
   const createdTags: { arr: RadarrClient | SonarrClient; id: string }[] = [];
   const STALE_KEY = "e2e-stale-api-key";
@@ -209,6 +231,7 @@ describe("seerr arr servers", () => {
   };
 
   beforeAll(async () => {
+    restoreDefaults.push(await keepDefaults(radarrApi), await keepDefaults(sonarrApi));
     await Promise.all([ensureRootAndTag(radarr), ensureRootAndTag(sonarr)]);
     await deleteE2eServers();
     await seedRadarr("e2e-radarr-update");
@@ -216,6 +239,7 @@ describe("seerr arr servers", () => {
 
   afterAll(async () => {
     await deleteE2eServers();
+    for (const restore of restoreDefaults) await restore();
     for (const { arr, id } of createdTags) await arr.deleteTag(id);
     for (const { arr, id } of createdRootFolders) await arr.deleteRootFolder(id);
   });
@@ -223,7 +247,7 @@ describe("seerr arr servers", () => {
   const radarrCreate = {
     name: "e2e-radarr",
     url: radarrUrl,
-    api_key: E2E_API_KEY,
+    api_key: RADARR.apiKey,
     active_profile: "HD-1080p",
     active_directory: E2E_ROOT_A,
     tags: ["e2e-seerr"],
@@ -233,7 +257,7 @@ describe("seerr arr servers", () => {
   const radarrUpdate = {
     name: "e2e-radarr-update",
     url: radarrUrl,
-    api_key: E2E_API_KEY,
+    api_key: RADARR.apiKey,
     active_profile: "HD-1080p",
     active_directory: E2E_ROOT_A,
     is_4k: true,
@@ -247,7 +271,7 @@ describe("seerr arr servers", () => {
         {
           name: "e2e-sonarr",
           url: sonarrUrl,
-          api_key: E2E_API_KEY,
+          api_key: SONARR.apiKey,
           active_profile: "HD-1080p",
           active_directory: E2E_ROOT_A,
           anime_profile: "Any",
@@ -290,7 +314,7 @@ describe("seerr arr servers", () => {
       minimumAvailability: "released",
     });
     expect(findNamed(radarrServers, "e2e-radarr-update")).toMatchObject({
-      apiKey: E2E_API_KEY,
+      apiKey: RADARR.apiKey,
       activeProfileName: "HD-1080p",
       is4k: true,
       minimumAvailability: "inCinemas",
@@ -338,7 +362,10 @@ describe("seerr arr servers", () => {
 
 describe("seerr arr servers cleanup", () => {
   const radarrApi = createSeerrClient().radarrServers();
+  const radarr = new RadarrClient(RADARR.baseUrl, RADARR.apiKey);
   const KEPT = "seerr-cleanup-kept";
+  let createdRootFolder: string | undefined;
+  let restoreDefaults: () => Promise<void> = async () => {};
 
   const seed = (name: string, isDefault: boolean) =>
     radarrApi.create({
@@ -346,7 +373,7 @@ describe("seerr arr servers cleanup", () => {
       hostname: "radarr",
       port: 7878,
       useSsl: false,
-      apiKey: E2E_API_KEY,
+      apiKey: RADARR.apiKey,
       activeProfileId: 1,
       activeProfileName: "Any",
       activeDirectory: E2E_ROOT_A,
@@ -362,12 +389,21 @@ describe("seerr arr servers cleanup", () => {
   };
 
   beforeAll(async () => {
+    restoreDefaults = await keepDefaults(radarrApi);
+    // The managed server resolves its directory through Radarr, so this suite cannot rely on the previous one's root.
+    if (!(await radarr.getRootfolders()).some((folder) => folder.path === E2E_ROOT_A)) {
+      createdRootFolder = String((await radarr.addRootFolder({ path: E2E_ROOT_A })).id);
+    }
     await deleteOwnServers();
     await seed(KEPT, false);
     await seed("e2e-orphan", true);
   });
 
-  afterAll(deleteOwnServers);
+  afterAll(async () => {
+    await deleteOwnServers();
+    await restoreDefaults();
+    if (createdRootFolder !== undefined) await radarr.deleteRootFolder(createdRootFolder);
+  });
 
   test("deletes unmanaged servers, keeps ignored ones, then an idempotent second run", async () => {
     const config = seerrConfig({
@@ -376,7 +412,7 @@ describe("seerr arr servers cleanup", () => {
           {
             name: "e2e-radarr-managed",
             url: "http://radarr:7878",
-            api_key: E2E_API_KEY,
+            api_key: RADARR.apiKey,
             active_profile: "Any",
             active_directory: E2E_ROOT_A,
           },

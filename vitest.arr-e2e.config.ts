@@ -52,7 +52,18 @@ export default defineConfig({
       project("prowlarr-v2", "prowlarr.e2e.test.ts"),
       project("pipeline", "pipeline.e2e.test.ts", {}, 1),
       // Seerr resolves names against the default sonarr/radarr containers, so it waits until nothing else changes them.
-      project("seerr-v3", "seerr.e2e.test.ts", {}, 2),
+      // It reaches them as radarr:7878/sonarr:8989; setup must use the same containers, not an overridden *_BASE_URL.
+      project(
+        "seerr-v3",
+        "seerr.e2e.test.ts",
+        {
+          RADARR_BASE_URL: "http://127.0.0.1:17878",
+          RADARR_API_KEY: API_KEY,
+          SONARR_BASE_URL: "http://127.0.0.1:18989",
+          SONARR_API_KEY: API_KEY,
+        },
+        2,
+      ),
     ],
   },
 });
