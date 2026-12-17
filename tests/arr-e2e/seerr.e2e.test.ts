@@ -26,6 +26,7 @@ import {
   nonE2eNames,
   syncConfig,
   takeJellyfinStubRequests,
+  teardown,
 } from "./helpers";
 
 const seerrConfig = (instance: Record<string, unknown>) => ({ telemetry: false, seerr: { e2e: { ...seerrConnection(), ...instance } } });
@@ -255,10 +256,10 @@ describe("seerr arr servers", () => {
   });
 
   afterAll(async () => {
-    await deleteE2eServers();
-    for (const restore of restoreDefaults) await restore();
-    for (const { arr, id } of createdTags) await arr.deleteTag(id);
-    for (const { arr, id } of createdRootFolders) await arr.deleteRootFolder(id);
+    const steps: Array<() => Promise<unknown>> = [deleteE2eServers, ...restoreDefaults];
+    for (const { arr, id } of createdTags) steps.push(() => arr.deleteTag(id));
+    for (const { arr, id } of createdRootFolders) steps.push(() => arr.deleteRootFolder(id));
+    await teardown(...steps);
   });
 
   const radarrCreate = {
@@ -416,9 +417,12 @@ describe("seerr arr servers cleanup", () => {
   });
 
   afterAll(async () => {
-    await deleteOwnServers();
-    await restoreDefaults();
-    if (createdRootFolder !== undefined) await radarr.deleteRootFolder(createdRootFolder);
+    const folderId = createdRootFolder;
+    await teardown(
+      () => deleteOwnServers(),
+      () => restoreDefaults(),
+      ...(folderId !== undefined ? [() => radarr.deleteRootFolder(folderId)] : []),
+    );
   });
 
   test("deletes unmanaged servers, keeps ignored ones, then an idempotent second run", async () => {
