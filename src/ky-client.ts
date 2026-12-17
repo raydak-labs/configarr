@@ -373,10 +373,14 @@ export class HttpClient<SecurityDataType = unknown> {
 
         logger.error(errorMessage);
         throw new Error(errorMessage, { cause: error });
+      } else if (error instanceof Error && error.name === "TimeoutError") {
+        const message = error.message.startsWith("Request timed out") ? error.message : `Request timed out: ${error.message}`;
+        logger.error(message);
+        throw new Error(message, { cause: error });
       } else {
         const message = `Unexpected error: ${enhancedMessage || toErrorMessage(error)}`;
         logger.error(message);
-        throw new Error(message);
+        throw new Error(message, { cause: error });
       }
     }
   };

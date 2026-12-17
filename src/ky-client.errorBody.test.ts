@@ -76,6 +76,11 @@ describe("HttpClient error body (real ky + local server)", () => {
         return;
       }
 
+      if (req.url === "/api/v3/stalled-headers") {
+        // Never send response headers so the request deadline fires before headers arrive.
+        return;
+      }
+
       if (req.url === "/api/v3/echo") {
         res.writeHead(400, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ message: "Path is not valid", fields: { password: "SUPERSECRET123" } }));
@@ -168,6 +173,19 @@ describe("HttpClient error body (real ky + local server)", () => {
     ]);
 
     expect((thrown as Error).name).toBe("TimeoutError");
+  });
+
+  test("reports a clear timeout message with cause when headers stall", async () => {
+    const client = new HttpClient({ prefix: baseUrl, timeout: 200 });
+
+    const thrown = await Promise.race([
+      client.request({ path: "/api/v3/stalled-headers", method: "POST", type: undefined, body: {} }).catch((e: Error) => e),
+      new Promise((resolve) => setTimeout(() => resolve(new Error("client never settled")), 5_000)),
+    ]);
+
+    expect(thrown).toBeInstanceOf(Error);
+    expect((thrown as Error).message).toMatch(/^Request timed out: (?!Request timed out)/);
+    expect((thrown as Error).cause).toBeDefined();
   });
 
   test("does not fall back to the payload when array entries carry no message", async () => {
