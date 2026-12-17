@@ -6,10 +6,11 @@ import { run } from "./run";
 const sonarrRun = vi.hoisted(() => vi.fn());
 const seerrRun = vi.hoisted(() => vi.fn());
 const config = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
+const envs = vi.hoisted(() => ({ CONFIGARR_VERSION: "test", DRY_RUN: false, STOP_ON_ERROR: false }));
 
 vi.mock("./env", () => ({
   getBuildInfo: () => ({ buildTime: "", githubRunId: "", githubSha: "" }),
-  getEnvs: () => ({ CONFIGARR_VERSION: "test", DRY_RUN: false }),
+  getEnvs: () => envs,
 }));
 vi.mock("./config", () => ({ getConfig: () => config.current }));
 vi.mock("./recyclarr-importer", () => ({ cloneRecyclarrTemplateRepo: vi.fn() }));
@@ -79,6 +80,7 @@ describe("run", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     config.current = { sonarrEnabled: 0 };
+    envs.STOP_ON_ERROR = false;
   });
 
   it("does not run Sonarr when sonarrEnabled is falsy zero", async () => {
@@ -120,5 +122,17 @@ describe("run", () => {
     await run();
 
     expect(logger.info).toHaveBeenCalledWith(expect.stringContaining("SEERR: (1/0/0)"));
+  });
+
+  it("stops on Seerr value errors without double-logging when STOP_ON_ERROR is enabled", async () => {
+    envs.STOP_ON_ERROR = true;
+    config.current = seerrConfig;
+    seerrRun.mockResolvedValue({
+      report: { arrType: "SEERR", instanceName: "main", entries: [] },
+      errors: ["media_server: failed"],
+    });
+
+    await expect(run()).rejects.toThrow("SEERR - main failed: media_server: failed");
+    expect(logger.error).toHaveBeenCalledTimes(1);
   });
 });

@@ -52,6 +52,7 @@ const runInstances = async <TInstance extends { base_url: string; api_key: strin
       continue;
     }
 
+    let stopError: Error | undefined;
     try {
       await configureApi(arrType, instance.base_url, instance.api_key);
       const { report, errors } = await runInstance(instance, instanceName);
@@ -65,7 +66,7 @@ const runInstances = async <TInstance extends { base_url: string; api_key: strin
         }
         status.failure++;
         if (getEnvs().STOP_ON_ERROR) {
-          throw new Error(`${arrType} - ${instanceName} failed: ${errors.join("; ")}`);
+          stopError = new Error(`${arrType} - ${instanceName} failed: ${errors.join("; ")}`);
         }
       }
     } catch (err: unknown) {
@@ -83,6 +84,8 @@ const runInstances = async <TInstance extends { base_url: string; api_key: strin
     } finally {
       unsetApi();
     }
+
+    if (stopError) throw stopError;
 
     logBlankLine();
   }
