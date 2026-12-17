@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.42.0](https://github.com/raydak-labs/configarr/compare/v1.41.1...v1.42.0) (2026-12-17)
+
+
+### Features
+
+* **seerr:** add experimental Seerr support ([#669](https://github.com/raydak-labs/configarr/issues/669)) ([fc0874b](https://github.com/raydak-labs/configarr/commit/fc0874bce08ca695c98a68e2bb476a2d321dce7a))
+
 ## [1.41.1](https://github.com/raydak-labs/configarr/compare/v1.41.0...v1.41.1) (2026-11-29)
 
 
