@@ -211,7 +211,7 @@ export const parseSeerrInstances = (raw: unknown): Record<string, InputConfigSee
 };
 
 // 2024-09-30: Recyclarr assign_scores_to adjustments
-export const transformConfig =(input: InputConfigSchema): ConfigSchema => {
+export const transformConfig = (input: InputConfigSchema): ConfigSchema => {
   // Only normalizes custom_formats/include - quality_profiles isn't resolved to the fully
   // defaulted ConfigQualityProfile shape until mergeConfigsAndTemplates runs per-instance, so
   // this returns InputConfigArrInstance (with those two fields upgraded to their Config*
