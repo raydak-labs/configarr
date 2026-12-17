@@ -892,7 +892,7 @@ prowlarr:
         enabled: false
 
 # (experimental) Seerr v3: main settings, Radarr/Sonarr servers, Jellyfin/Emby media server, notification agents
-# check https://configarr.rayak.de/docs/configuration/experimental-support#seerr-v3
+# check https://configarr.de/docs/configuration/experimental-support#seerr-v3
 # Configarr manages an already set-up Seerr: finish its setup wizard first, then set seerrEnabled to true.
 seerrEnabled: false
 seerr:
