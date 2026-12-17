@@ -2,7 +2,7 @@
   lib,
   pkgs,
   src,
-  version ? "1.41.1",
+  version ? "1.42.0",
   ...
 }:
 pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
@@ -49,7 +49,7 @@ pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
 
   pnpmDeps = pkgs.fetchPnpmDeps {
     fetcherVersion = 4;
-    hash = "sha256-yS3UDcWxfspV6IVezLsOKVPCyXHVSwLTadxo+qmxuOI=";
+    hash = "sha256-pEsKqVSRRgxcWEOotPVckOXB+vJaMvKAcvMOe7a8LuE=";
     inherit (finalAttrs) pname src version;
   };
 
