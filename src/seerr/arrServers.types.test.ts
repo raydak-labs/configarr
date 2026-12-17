@@ -35,6 +35,12 @@ describe("SeerrRadarrServersSchema", () => {
     ]);
   });
 
+  it("rejects non-HTTP(S) URLs", () => {
+    const result = SeerrRadarrServersSchema.safeParse({ data: [radarr({ url: "ftp://radarr:7878" })] });
+
+    expect(result.success).toBe(false);
+  });
+
   it("rejects a name listed twice", () => {
     const result = SeerrRadarrServersSchema.safeParse({ data: [radarr(), radarr()] });
 

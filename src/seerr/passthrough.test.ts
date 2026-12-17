@@ -51,6 +51,10 @@ describe("normalizePassthrough", () => {
   it("checks owned keys only at the top level", () => {
     expect(normalizePassthrough({ nested: { api_key: "x" } }, owned)).toEqual({ ok: true, value: { nested: { apiKey: "x" } } });
   });
+
+  it("does not treat Object.prototype keys as owned", () => {
+    expect(normalizePassthrough({ toString: "custom" }, owned)).toEqual({ ok: true, value: { toString: "custom" } });
+  });
 });
 
 describe("passthroughSchema", () => {

@@ -43,7 +43,7 @@ export const normalizePassthrough = (input: Record<string, unknown>, owned: Owne
   const value = convertObject(input, [], errors);
 
   for (const key of Object.keys(value)) {
-    const curated = owned[key];
+    const curated = Object.hasOwn(owned, key) ? owned[key] : undefined;
     if (curated !== undefined) {
       errors.push({ path: [key], message: `'${key}' is managed by configarr; set '${curated}' instead.` });
     }

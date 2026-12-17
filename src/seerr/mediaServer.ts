@@ -74,15 +74,17 @@ export async function syncMediaServer(
   return { entries: [...settingsEntries, ...libraries.entries], errors: libraries.errors };
 }
 
+const libraryEntry = (library: JellyfinLibrary, enabled: boolean): DiffEntry => ({
+  resourceType: "SeerrLibrary",
+  name: library.name,
+  action: "update",
+  fieldChanges: [{ field: "enabled", from: library.enabled, to: enabled }],
+});
+
 const libraryEntries = (libraries: JellyfinLibrary[], wanted: string[]): DiffEntry[] =>
   libraries
     .filter((library) => library.enabled !== wanted.includes(library.name))
-    .map((library) => ({
-      resourceType: "SeerrLibrary",
-      name: library.name,
-      action: "update",
-      fieldChanges: [{ field: "enabled", from: library.enabled, to: !library.enabled }],
-    }));
+    .map((library) => libraryEntry(library, !library.enabled));
 
 const missingNames = (libraries: JellyfinLibrary[], wanted: string[]): string[] =>
   wanted.filter((name) => !libraries.some((library) => library.name === name));
@@ -121,17 +123,19 @@ async function syncLibraries(
     return skipped(`media_server.libraries: ${config.type} has no library named ${names} (known: ${known}); libraries skipped.`);
   }
 
+  const entries: DiffEntry[] = [];
   const errors: string[] = [];
   for (const library of libraries) {
     const enabled = wanted.includes(library.name);
     if (library.enabled === enabled) continue;
     try {
       await client.updateJellyfinLibrary(library.id, enabled);
+      entries.push(libraryEntry(library, enabled));
     } catch (error: unknown) {
       errors.push(libraryUpdateFailure(library.name, enabled, error));
     }
   }
-  return { entries: libraryEntries(libraries, wanted), errors };
+  return { entries, errors };
 }
 
 const serverLabel = (config: MediaServerConfig): string => (config.type === "emby" ? "Emby" : "Jellyfin");

@@ -241,6 +241,9 @@ describe("syncMediaServer", () => {
         ["m", false],
         ["s", true],
       ]);
+      expect(result.entries).toEqual([
+        { resourceType: "SeerrLibrary", name: "Shows", action: "update", fieldChanges: [{ field: "enabled", from: false, to: true }] },
+      ]);
       expect(result.errors).toEqual(["media_server.libraries: Seerr rejected disabling 'Movies' (HTTP 500)."]);
     });
 

@@ -29,7 +29,7 @@ const SONARR_OWNED: OwnedKeys = {
 
 const sharedShape = {
   name: z.string().min(1),
-  url: z.url(),
+  url: z.url({ protocol: /^https?$/ }),
   external_url: z.string().optional(),
   api_key: z.string().min(1),
   active_profile: z.string(),
@@ -52,7 +52,7 @@ const sonarrShape = {
  */
 const serverSchema = <Shape extends z.ZodRawShape>(shape: Shape, owned: OwnedKeys) => {
   const passthrough = z.record(z.string(), z.unknown()).transform((input, ctx) => {
-    const rest = Object.fromEntries(Object.entries(input).filter(([key]) => !(key in shape)));
+    const rest = Object.fromEntries(Object.entries(input).filter(([key]) => !Object.hasOwn(shape, key)));
     return { passthrough: parsePassthrough(rest, owned, ctx) };
   });
   // Unknown input keys moved under `passthrough`.
