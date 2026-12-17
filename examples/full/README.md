@@ -12,6 +12,7 @@ This example contains every feature provided by configarr.
    - The example syncs both Sonarr instances and imports the TRaSH Guides WEB-1080p profile on v5.
    - To run the source in this checkout instead of the published image, use `docker compose -f docker-compose.local.yml run --build --rm configarr`.
    - The API keys in `config/secrets.yml` are example-only.
+   - Seerr (experimental) is off by default: finish its setup wizard at http://localhost:6508, then set `seerrEnabled: true` in `config/config.yml`.
 
 URLs:
 
@@ -23,6 +24,7 @@ URLs:
 - readarr: http://localhost:6503
 - lidarr: http://localhost:6504
 - prowlarr: http://localhost:6505
+- seerr: http://localhost:6508
 
 Cleanup: `docker compose down -v`
 

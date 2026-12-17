@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { createConnectionErrorParts, forceSaveIfDisabled, logConnectionError, selectConnectionErrorDetail } from "./connection";
+import { createConnectionErrorParts, forceSaveIfDisabled, httpStatus, logConnectionError, selectConnectionErrorDetail } from "./connection";
 
 describe("forceSaveIfDisabled", () => {
   test("skips connection tests only when enable is false", () => {
@@ -16,5 +16,20 @@ describe("connection errors", () => {
 
     expect(selectConnectionErrorDetail(parts)).toBe("HTTP 500: boom");
     expect(logConnectionError(error, "SONARR")).toBe("Connection to sonarr API failed: HTTP 500: boom");
+  });
+});
+
+describe("httpStatus", () => {
+  test("reads the status from the wrapped HTTPError cause", () => {
+    const error = new Error("Forbidden", { cause: { response: { status: 403 } } });
+
+    expect(httpStatus(error)).toBe(403);
+  });
+
+  test("is undefined when no status is present, even on a cyclic cause chain", () => {
+    const error = new Error("boom") as Error & { cause?: unknown };
+    error.cause = error;
+
+    expect(httpStatus(error)).toBeUndefined();
   });
 });

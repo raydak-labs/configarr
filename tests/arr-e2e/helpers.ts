@@ -10,6 +10,7 @@ import type { LidarrClient } from "../../src/clients/lidarr-client";
 import { ProwlarrClient } from "../../src/clients/prowlarr-client";
 import type { RadarrClient } from "../../src/clients/radarr-client";
 import type { ReadarrClient } from "../../src/clients/readarr-client";
+import { SeerrClient } from "../../src/clients/seerr-client";
 import { SonarrClient } from "../../src/clients/sonarr-client";
 import type { WhisparrClient } from "../../src/clients/whisparr-client";
 import type { DelayProfileShared } from "../../src/delayProfiles/delayProfile.types";
@@ -18,6 +19,8 @@ import { arrConnection } from "./config";
 import { buildConfigarrBundles, type ConfigarrRunResult, runConfigarrInWorker, runConfigarrProcess } from "./configarrRunner";
 
 const PROWLARR_STATUS_PATH = "/api/v1/system/status";
+const SEERR_STATUS_PATH = "/api/v1/status";
+const SEERR_SETTINGS_PATH = "/api/v1/settings/main";
 const FLARESOLVERR_DEFAULT_BASE_URL = "http://127.0.0.1:18191";
 
 export type MediaArrClient = SonarrClient | RadarrClient | WhisparrClient | ReadarrClient | ChaptarrClient | LidarrClient;
@@ -73,6 +76,52 @@ export async function waitForSonarrApi(baseUrl: string, apiKey: string, timeoutM
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
   throw new Error(`Timed out waiting for ${baseUrl} Sonarr API: ${String(lastError)}`);
+}
+
+/**
+ * `/status` is public, so it only shows Seerr is up. `/settings/main` answers 403 until
+ * seed-seerr.sh has inserted the admin user, so that is the readiness check.
+ */
+async function waitForSeerrApi(baseUrl: string, apiKey: string, timeoutMs: number): Promise<void> {
+  await waitForArrApi(baseUrl, "", SEERR_STATUS_PATH, timeoutMs);
+  let lastStatus = 0;
+  await waitUntil(async () => {
+    const res = await fetch(`${baseUrl}${SEERR_SETTINGS_PATH}`, { headers: { "X-Api-Key": apiKey } });
+    lastStatus = res.status;
+    return res.ok;
+  }, 60_000).catch(() => {
+    throw new Error(`${baseUrl}${SEERR_SETTINGS_PATH} returned ${lastStatus}: admin user not seeded (seed-seerr.sh) or wrong API key`);
+  });
+}
+
+export function createSeerrClient(): SeerrClient {
+  const { baseUrl, apiKey } = arrConnection("SEERR");
+  return new SeerrClient(baseUrl, apiKey);
+}
+
+/**
+ * The Jellyfin stub (jellyfin-stub.mjs): `baseUrl` is how the tests reach it, `seerrUrl` how
+ * Seerr does, `token` the API key it accepts.
+ */
+export function jellyfinStubConnection(env: Record<string, string | undefined> = process.env): {
+  baseUrl: string;
+  seerrUrl: string;
+  token: string;
+} {
+  return {
+    baseUrl: env.JELLYFIN_STUB_BASE_URL ?? "http://127.0.0.1:18096",
+    seerrUrl: env.JELLYFIN_STUB_SEERR_URL ?? "http://jellyfin-stub:8096",
+    token: env.JELLYFIN_STUB_TOKEN ?? "e2ejellyfinstubtoken",
+  };
+}
+
+export type JellyfinStubRequest = { method: string; path: string; authorized: boolean };
+
+/** Requests the stub received since the last call; each call clears its log. */
+export async function takeJellyfinStubRequests(): Promise<JellyfinStubRequest[]> {
+  const res = await fetch(`${jellyfinStubConnection().baseUrl}/__requests`, { method: "DELETE" });
+  if (!res.ok) throw new Error(`Jellyfin stub request log returned ${res.status}`);
+  return (await res.json()) as JellyfinStubRequest[];
 }
 
 export function createProwlarrClient(): ProwlarrClient {
@@ -199,6 +248,18 @@ export async function waitForProjectArrApis(
     // Prowlarr's fixtures depend on FlareSolverr, so its project keeps waiting for both.
     const flaresolverr = env.FLARESOLVERR_BASE_URL ?? FLARESOLVERR_DEFAULT_BASE_URL;
     await Promise.all([waitForArrApi(baseUrl, apiKey, PROWLARR_STATUS_PATH, timeoutMs), waitForArrApi(flaresolverr, "", "/", timeoutMs)]);
+    return;
+  }
+  if (kind === "SEERR") {
+    // Seerr's arr servers point at the default sonarr/radarr containers, its media server at the Jellyfin stub.
+    const radarr = arrConnection("RADARR", env);
+    const sonarr = arrConnection("SONARR", env);
+    await Promise.all([
+      waitForSeerrApi(baseUrl, apiKey, timeoutMs),
+      waitForArrApi(radarr.baseUrl, radarr.apiKey, STATUS_PATHS.RADARR, timeoutMs),
+      waitForSonarrApi(sonarr.baseUrl, sonarr.apiKey, timeoutMs),
+      waitForArrApi(jellyfinStubConnection(env).baseUrl, "", "/__requests", timeoutMs),
+    ]);
     return;
   }
   const statusPath = STATUS_PATHS[kind];

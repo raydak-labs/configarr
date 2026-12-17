@@ -17,6 +17,7 @@ const DEFAULT_BASE_URL: Record<ArrType, string> = {
   CHAPTARR: "http://127.0.0.1:18788",
   LIDARR: "http://127.0.0.1:18686",
   PROWLARR: "http://127.0.0.1:19696",
+  SEERR: "http://127.0.0.1:15055",
 };
 
 /** `<ARR>_BASE_URL` / `<ARR>_API_KEY` env override, else the compose defaults. */
@@ -68,6 +69,11 @@ export function instanceConnection(kind: MediaArrType): { base_url: string; api_
 
 export function prowlarrConnection(): { base_url: string; api_key: string } {
   const { baseUrl, apiKey } = arrConnection("PROWLARR");
+  return { base_url: baseUrl, api_key: apiKey };
+}
+
+export function seerrConnection(): { base_url: string; api_key: string } {
+  const { baseUrl, apiKey } = arrConnection("SEERR");
   return { base_url: baseUrl, api_key: apiKey };
 }
 

@@ -178,6 +178,21 @@ services:
       - LOG_LEVEL=info
     restart: unless-stopped
 
+  # Request manager (experimental). API_KEY fixes the key configarr uses; finish the setup wizard
+  # at http://localhost:6508 before setting seerrEnabled: true.
+  seerr:
+    image: ghcr.io/seerr-team/seerr:v3.5.2@sha256:aadee014b40e28cf9aa4928bc9d1183a6eb08f8c44d543cddc9efdcb16549be2
+    networks:
+      - configarr-full
+    environment:
+      - TZ=Etc/UTC
+      - API_KEY=b4c5d6e7f8a94b0c9d1e2f3a4b5c6d7e
+    volumes:
+      - seerr:/app/config
+    ports:
+      - 6508:5055
+    restart: unless-stopped
+
 networks:
   configarr-full:
     name: configarr-full
@@ -191,6 +206,7 @@ volumes:
   readarr:
   lidarr:
   prowlarr:
+  seerr:
   sonarr-download1:
   sonarr-download2:
   radarr-download1:

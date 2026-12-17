@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ServerCache } from "../cache";
 import type { DownloadClientsClient, TagsClient } from "../clients/capabilities";
+import { httpStatus } from "../clients/connection";
 import type { DiffEntry, FieldChange } from "../diffReport/diffReport.types";
 import { isSecretFieldName, SECRET_MASK } from "../diffReport/redactSecrets";
 import { getEnvs } from "../env";
@@ -752,22 +753,6 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
     };
   }
 }
-
-/** Status from ky's HTTPError, which this client rethrows as `error.cause`. */
-const httpStatus = (error: unknown): number | undefined => {
-  const seen = new Set<unknown>();
-  let current: unknown = error;
-
-  while (current != null && typeof current === "object" && !seen.has(current)) {
-    seen.add(current);
-    const candidate = current as { response?: { status?: number }; status?: number; cause?: unknown };
-    const status = candidate.response?.status ?? candidate.status;
-    if (typeof status === "number") return status;
-    current = candidate.cause;
-  }
-
-  return undefined;
-};
 
 const CONNECTIVITY_FAILURE =
   /unable to connect|connection refused|timed?\s*out|timeout|econnrefused|enetunreach|ehostunreach|no route|host unreachable|network is unreachable|getaddrinfo/i;

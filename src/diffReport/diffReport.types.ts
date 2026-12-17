@@ -19,6 +19,12 @@ export interface InstanceDiffReport {
   entries: DiffEntry[];
 }
 
+/** An instance run that reports expected failures as values: the diff is still shown, then the instance counts as failed. */
+export interface InstanceRunResult {
+  report: InstanceDiffReport;
+  errors: string[];
+}
+
 export interface DiffFormatter {
   format(report: InstanceDiffReport): void | Promise<void>;
 }

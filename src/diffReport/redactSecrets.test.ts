@@ -62,6 +62,23 @@ describe("redactDiffEntry", () => {
     expect(redactDiffEntry(entry).fieldChanges).toEqual([{ field: "fields.password", from: SECRET_MASK, to: SECRET_MASK }]);
   });
 
+  test("masks Seerr's Jellyfin apiKey, alone or inside the jellyfin settings block", () => {
+    const entry: DiffEntry = {
+      resourceType: "SeerrMediaServer",
+      name: "jellyfin",
+      action: "update",
+      fieldChanges: [
+        { field: "apiKey", from: "old-jellyfin-key", to: "new-jellyfin-key" },
+        { field: "jellyfin", from: { ip: "jf", apiKey: "old-jellyfin-key" }, to: { ip: "jf", apiKey: "new-jellyfin-key" } },
+      ],
+    };
+
+    expect(redactDiffEntry(entry).fieldChanges).toEqual([
+      { field: "apiKey", from: SECRET_MASK, to: SECRET_MASK },
+      { field: "jellyfin", from: { ip: "jf", apiKey: SECRET_MASK }, to: { ip: "jf", apiKey: SECRET_MASK } },
+    ]);
+  });
+
   test("keeps non secret field changes intact", () => {
     const entry: DiffEntry = {
       resourceType: "DownloadClient",
@@ -558,4 +575,53 @@ describe("redactDiffEntry value shapes", () => {
       }
     },
   );
+});
+
+describe("Seerr notification secrets", () => {
+  // Secret option names from the agent schemas in seerr-api.yml and Seerr's settings (v3.5.2).
+  test.each([
+    "options.botAPI",
+    "options.authPass",
+    "options.authHeader",
+    "options.pgpPrivateKey",
+    "options.pgpPassword",
+    "options.accessToken",
+    "options.userToken",
+    "options.token",
+    "options.password",
+  ])("masks %s", (field) => {
+    const entry: DiffEntry = {
+      resourceType: "SeerrNotification",
+      name: "agent",
+      action: "update",
+      fieldChanges: [{ field, from: "old", to: "new" }],
+    };
+
+    expect(redactDiffEntry(entry).fieldChanges).toEqual([{ field, from: SECRET_MASK, to: SECRET_MASK }]);
+  });
+
+  test.each(["options.webhookUrl", "options.url"])("keeps only the origin of %s", (field) => {
+    const entry: DiffEntry = {
+      resourceType: "SeerrNotification",
+      name: "agent",
+      action: "update",
+      fieldChanges: [{ field, from: "https://discord.com/api/webhooks/1/old", to: "https://discord.com/api/webhooks/1/new" }],
+    };
+
+    expect(redactDiffEntry(entry).fieldChanges).toEqual([
+      { field, from: `https://discord.com/${SECRET_MASK}`, to: `https://discord.com/${SECRET_MASK}` },
+    ]);
+  });
+
+  test("leaves non-secret options readable", () => {
+    const fieldChanges = [
+      { field: "options.chatId", from: "1", to: "2" },
+      { field: "options.botUsername", from: "a", to: "b" },
+      { field: "enabled", from: true, to: false },
+    ];
+
+    expect(redactDiffEntry({ resourceType: "SeerrNotification", name: "telegram", action: "update", fieldChanges }).fieldChanges).toEqual(
+      fieldChanges,
+    );
+  });
 });

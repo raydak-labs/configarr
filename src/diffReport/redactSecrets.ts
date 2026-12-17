@@ -3,7 +3,8 @@ import type { DiffEntry } from "./diffReport.types";
 export const SECRET_MASK = "********";
 
 // Match field names because server values can already be masked, empty, or null.
-const SECRET_FIELD_PATTERN = /password|api[_-]?key|secret|token/i;
+// botAPI, authPass, authHeader and privateKey are Seerr notification option names the generic words miss.
+const SECRET_FIELD_PATTERN = /password|api[_-]?key|secret|token|botapi|authpass|authheader|private[_-]?key/i;
 
 export function isSecretFieldName(fieldName: string): boolean {
   return SECRET_FIELD_PATTERN.test(fieldName);
@@ -142,7 +143,8 @@ export function redactDiffEntry(entry: DiffEntry): DiffEntry {
     return entry;
   }
 
-  const isNotification = entry.resourceType === "Notification";
+  // Notification URLs (webhooks, push endpoints) often carry a token in the path.
+  const isNotification = entry.resourceType === "Notification" || entry.resourceType === "SeerrNotification";
 
   return {
     ...entry,

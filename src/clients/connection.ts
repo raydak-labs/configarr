@@ -21,6 +21,25 @@ export const validateClientParams = (url: string, apiKey: string, arrType: ArrTy
   }
 };
 
+/** HTTP status of a failed request. ky-client rethrows ky's HTTPError as `cause`, so walk the chain. */
+export const httpStatus = (error: unknown): number | undefined => {
+  const seen = new Set<unknown>();
+  let current: unknown = error;
+
+  while (current != null && typeof current === "object" && !seen.has(current)) {
+    seen.add(current);
+    const candidate = current as { response?: { status?: number }; status?: number; cause?: unknown };
+    const status = candidate.response?.status ?? candidate.status;
+    if (typeof status === "number") return status;
+    current = candidate.cause;
+  }
+
+  return undefined;
+};
+
+/** A failed call's message, for reporting it as a value error. */
+export const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
 export const selectConnectionErrorDetail = (errorParts: string[]): string | undefined =>
   errorParts.find((part) => part.startsWith("HTTP ") || part.startsWith("Connection test failed")) ?? errorParts[0];
 

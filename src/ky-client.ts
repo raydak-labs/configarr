@@ -137,12 +137,24 @@ export class HttpClient<SecurityDataType = unknown> {
   private securityWorker?: ApiConfig<SecurityDataType>["securityWorker"];
   private secure?: boolean;
   private format?: ResponseFormat;
+  private timeout?: number;
 
   constructor({ securityWorker, secure, format, ...options }: ApiConfig<SecurityDataType> = {}) {
     this.ky = ky.create({ ...options, prefix: options.prefix || "" });
     this.secure = secure;
     this.format = format;
     this.securityWorker = securityWorker;
+    this.timeout = typeof options.timeout === "number" ? options.timeout : undefined;
+  }
+
+  /**
+   * Ky's `timeout` ends once headers arrive, and `response.json()` below reads the native body.
+   * A signal with the same deadline aborts that read too, so a stalled body cannot hang the request.
+   */
+  private deadlineSignal(signal: AbortSignal | null | undefined): AbortSignal | undefined {
+    if (this.timeout === undefined) return signal ?? undefined;
+    const deadline = AbortSignal.timeout(this.timeout);
+    return signal ? AbortSignal.any([signal, deadline]) : deadline;
   }
 
   public setSecurityData = (data: SecurityDataType | null) => {
@@ -256,6 +268,7 @@ export class HttpClient<SecurityDataType = unknown> {
         searchParams,
         ...(type === ContentType.FormData ? { body: body as BodyInit } : { json: body }),
         hooks,
+        signal: this.deadlineSignal(options.signal),
       });
 
       // DELETE responses may have no JSON body.
@@ -360,10 +373,14 @@ export class HttpClient<SecurityDataType = unknown> {
 
         logger.error(errorMessage);
         throw new Error(errorMessage, { cause: error });
+      } else if (error instanceof Error && error.name === "TimeoutError") {
+        const message = error.message.startsWith("Request timed out") ? error.message : `Request timed out: ${error.message}`;
+        logger.error(message);
+        throw new Error(message, { cause: error });
       } else {
         const message = `Unexpected error: ${enhancedMessage || toErrorMessage(error)}`;
         logger.error(message);
-        throw new Error(message);
+        throw new Error(message, { cause: error });
       }
     }
   };

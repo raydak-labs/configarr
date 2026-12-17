@@ -198,6 +198,7 @@ describe("Telemetry", () => {
         readarr_enabled: true,
         chaptarr_enabled: true,
         lidarr_enabled: true,
+        seerr_enabled: true,
         recyclarr_templates: true,
         trash_guide_templates: true,
         local_templates: false,
@@ -227,9 +228,31 @@ describe("Telemetry", () => {
         readarr_instances: 0,
         chaptarr_instances: 0,
         lidarr_instances: 0,
+        seerr_instances: 0,
         total_instances: 0,
         local_template_count: 0,
       });
+    });
+
+    it("counts only enabled Seerr instances from the global config", () => {
+      vi.mocked(getEnvs).mockReturnValue({ TELEMETRY_ENABLED: true, CONFIGARR_VERSION: "1.0.0" } as any);
+
+      const enabledConfig = {
+        seerrEnabled: true,
+        seerr: {
+          a: { base_url: "http://a", api_key: "k" },
+          b: { base_url: "http://b", api_key: "k", enabled: false },
+        },
+      };
+      const enabledData = (new Telemetry() as any).collectTelemetryData(enabledConfig, {});
+      expect(enabledData).toMatchObject({ seerr_enabled: true, seerr_instances: 1, total_instances: 1 });
+
+      const disabledConfig = {
+        seerrEnabled: false,
+        seerr: { a: { base_url: "http://a", api_key: "k" }, b: { base_url: "http://b", api_key: "k" } },
+      };
+      const disabledData = (new Telemetry() as any).collectTelemetryData(disabledConfig, {});
+      expect(disabledData).toMatchObject({ seerr_enabled: false, seerr_instances: 0, total_instances: 0 });
     });
 
     it("should only track once", () => {

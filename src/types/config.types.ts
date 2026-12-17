@@ -1,5 +1,9 @@
 import { z } from "zod";
 import { type ConfigarrCF, ConfigarrCFSchema } from "../customFormats/customFormat.types";
+import { SeerrRadarrServersSchema, SeerrSonarrServersSchema } from "../seerr/arrServers.types";
+import { MediaServerConfigSchema } from "../seerr/mediaServer.types";
+import { SeerrNotificationsSchema } from "../seerr/notifications.types";
+import { passthroughSchema } from "../seerr/passthrough";
 import { type TrashCF, TrashCFSchema, TrashQualityDefinitionQualitySchema, TrashScoresSchema } from "./trashguide.types";
 
 // ============================================================================
@@ -646,6 +650,19 @@ export const InputConfigProwlarrInstanceSchema = z.object({
 });
 export type InputConfigProwlarrInstance = z.infer<typeof InputConfigProwlarrInstanceSchema>;
 
+// Seerr (experimental) is a request manager with its own pipeline; feature keys arrive per feature.
+export const InputConfigSeerrInstanceSchema = z.object({
+  base_url: z.string(),
+  api_key: z.string(),
+  enabled: z.boolean().optional(),
+  main_settings: passthroughSchema({ apiKey: "api_key", mediaServerType: "media_server.type" }).optional(),
+  radarr_servers: SeerrRadarrServersSchema.optional(),
+  sonarr_servers: SeerrSonarrServersSchema.optional(),
+  media_server: MediaServerConfigSchema.optional(),
+  notifications: SeerrNotificationsSchema.optional(),
+});
+export type InputConfigSeerrInstance = z.infer<typeof InputConfigSeerrInstanceSchema>;
+
 export const InputConfigImportListSchema = z
   .object({
     name: z.string().min(1),
@@ -776,6 +793,9 @@ export const InputConfigSchemaSchema = z.object({
 
   prowlarr: z.record(z.string(), InputConfigProwlarrInstanceSchema).optional(),
   prowlarrEnabled: z.boolean().optional(),
+
+  seerr: z.record(z.string(), InputConfigSeerrInstanceSchema).optional(),
+  seerrEnabled: z.boolean().optional(),
 });
 export type InputConfigSchema = z.infer<typeof InputConfigSchemaSchema>;
 

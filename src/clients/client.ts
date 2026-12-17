@@ -5,6 +5,7 @@ import { LidarrClient } from "./lidarr-client";
 import { ProwlarrClient } from "./prowlarr-client";
 import { RadarrClient } from "./radarr-client";
 import { ReadarrClient } from "./readarr-client";
+import { SeerrClient } from "./seerr-client";
 import { SonarrClient } from "./sonarr-client";
 import { WhisparrClient } from "./whisparr-client";
 
@@ -16,6 +17,7 @@ export type ArrTypeToClient = {
   CHAPTARR: ChaptarrClient;
   WHISPARR: WhisparrClient;
   PROWLARR: ProwlarrClient;
+  SEERR: SeerrClient;
 };
 
 type ConfiguredClient = {
@@ -44,6 +46,8 @@ const createClient = (type: ArrType, baseUrl: string, apiKey: string): ArrTypeTo
       return new LidarrClient(baseUrl, apiKey);
     case "PROWLARR":
       return new ProwlarrClient(baseUrl, apiKey);
+    case "SEERR":
+      return new SeerrClient(baseUrl, apiKey);
   }
 };
 

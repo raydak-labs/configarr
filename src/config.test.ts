@@ -1,7 +1,7 @@
 import path from "node:path";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import yaml from "yaml";
-import { getSecrets, resetSecretsCache, transformConfig, validateConfig as validateMergedConfig } from "./config";
+import { getSecrets, parseSeerrInstances, resetSecretsCache, transformConfig, validateConfig as validateMergedConfig } from "./config";
 import { mergeConfigsAndTemplates } from "./configMerge";
 import { isTrashQualityDefinition } from "./configTemplates";
 import * as env from "./env";
@@ -243,6 +243,81 @@ prowlarr:
     );
     const transformed = transformConfig(cfg);
     expect(transformed.prowlarr).toEqual(cfg.prowlarr);
+  });
+});
+
+describe("seerr config", () => {
+  test("parses a seerr instance and its enabled flag", () => {
+    const parsed = InputConfigSchemaSchema.parse(
+      yaml.parse(`
+seerrEnabled: false
+seerr:
+  main:
+    base_url: http://seerr:5055
+    api_key: test
+`),
+    );
+
+    expect(parsed.seerrEnabled).toBe(false);
+    expect(parsed.seerr?.main).toEqual({ base_url: "http://seerr:5055", api_key: "test" });
+  });
+
+  test("rejects a seerr instance without an api_key", () => {
+    expect(() => InputConfigSchemaSchema.parse(yaml.parse("seerr:\n  main:\n    base_url: http://seerr:5055\n"))).toThrow();
+  });
+
+  test("main_settings passes through in camelCase", () => {
+    const parsed = InputConfigSchemaSchema.parse(
+      yaml.parse(
+        "seerr:\n  main:\n    base_url: http://seerr:5055\n    api_key: test\n    main_settings:\n      default_permissions: 32\n",
+      ),
+    );
+
+    expect(parsed.seerr?.main?.main_settings).toEqual({ defaultPermissions: 32 });
+  });
+
+  test.each([
+    ["api_key", "'apiKey' is managed by configarr; set 'api_key' instead."],
+    ["mediaServerType", "'mediaServerType' is managed by configarr; set 'media_server.type' instead."],
+  ])("main_settings rejects %s", (key, message) => {
+    const result = InputConfigSchemaSchema.safeParse(
+      yaml.parse(`seerr:\n  main:\n    base_url: http://seerr:5055\n    api_key: test\n    main_settings:\n      ${key}: 1\n`),
+    );
+
+    expect(result.error?.issues.map((issue) => issue.message)).toEqual([message]);
+  });
+
+  test("parseSeerrInstances normalizes valid raw instances and skips invalid ones with an error", () => {
+    const errorSpy = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+    const raw = yaml.parse(`
+good:
+  base_url: http://seerr:5055
+  api_key: test
+  main_settings:
+    default_permissions: 32
+bad:
+  base_url: http://seerr:5055
+`);
+
+    expect(parseSeerrInstances(raw)).toEqual({
+      good: { base_url: "http://seerr:5055", api_key: "test", main_settings: { defaultPermissions: 32 } },
+    });
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("Seerr instance 'bad' has an invalid configuration and is skipped"));
+    expect(parseSeerrInstances(undefined)).toBeUndefined();
+    errorSpy.mockRestore();
+  });
+
+  test("parseSeerrInstances keeps an instance named __proto__ as an own property", () => {
+    const instances = parseSeerrInstances(yaml.parse("__proto__:\n  base_url: http://seerr:5055\n  api_key: test\n"));
+
+    expect(Object.getPrototypeOf(instances)).toBe(Object.prototype);
+    expect(Object.entries(instances ?? {})).toEqual([["__proto__", { base_url: "http://seerr:5055", api_key: "test" }]]);
+  });
+
+  test("transformConfig passes seerr through untouched", () => {
+    const cfg = InputConfigSchemaSchema.parse(yaml.parse("seerr:\n  main:\n    base_url: http://seerr:5055\n    api_key: test\n"));
+
+    expect(transformConfig(cfg).seerr).toEqual(cfg.seerr);
   });
 });
 
@@ -2859,8 +2934,32 @@ describe("InputConfigSchemaSchema (regression)", () => {
       path: "/app",
       monitor_new_items: "all",
     });
+    expect(result.data.seerr?.instance1?.radarr_servers?.data?.[0]).toMatchObject({ name: "Radarr", default: true });
+    expect(result.data.seerr?.instance1?.notifications?.data?.[0]?.type).toBe("webhook");
 
     expect(() => validateConfig(InputConfigSchemaSchema, rawConfig, "config file", true)).not.toThrow();
+  });
+
+  // Seerr is new and its docs carry the only full reference of its YAML; keep every snippet parseable.
+  test.each([
+    ["experimental-support.md", "## Seerr v3"],
+    ["config-file.md", "## Seerr"],
+  ])("accepts every YAML snippet in the Seerr section of %s", async (file, heading) => {
+    const actualFs = await vi.importActual<typeof import("node:fs")>("node:fs");
+    const markdown = actualFs.readFileSync(path.resolve(__dirname, "../docs/docs/configuration", file), "utf8");
+    const start = markdown.indexOf(`\n${heading}`);
+    expect(start).toBeGreaterThan(-1);
+    const end = markdown.indexOf("\n## ", start + 1);
+    const section = markdown.slice(start, end === -1 ? undefined : end);
+
+    const snippets = [...section.matchAll(/```ya?ml[^\n]*\n([\s\S]*?)```/g)].map((match) => match[1] ?? "");
+    expect(snippets.length).toBeGreaterThan(0);
+
+    const stubSecretTag = { tag: "!secret", resolve: () => "placeholder-secret" };
+    for (const snippet of snippets) {
+      const result = InputConfigSchemaSchema.safeParse(yaml.parse(snippet, { customTags: [stubSecretTag] }));
+      expect(result.error?.issues ?? [], snippet).toEqual([]);
+    }
   });
 
   test("rejects unknown static configuration keys only when enforcement is enabled", () => {
@@ -2888,6 +2987,39 @@ describe("InputConfigSchemaSchema (regression)", () => {
       expect((err as Error).message).toContain("unknown_instance_key");
       expect((err as Error).message).toMatch(/unknown_profile_key|quality_profiles\.0\.unknown_profile_key/);
     }
+  });
+
+  test("accepts Seerr passthrough keys when enforcement is enabled", () => {
+    const server = { url: "http://arr:80", api_key: "key", active_profile: "HD", active_directory: "/data" };
+    const config = {
+      seerr: {
+        main: {
+          base_url: "http://seerr:5055",
+          api_key: "key",
+          main_settings: { application_title: "Seerr", default_quotas: { movie: { quota_limit: 1 } } },
+          radarr_servers: { data: [{ ...server, name: "Radarr", minimum_availability: "released" }] },
+          sonarr_servers: { data: [{ ...server, name: "Sonarr", enableSeasonFolders: true }] },
+          media_server: { type: "jellyfin", url: "http://jellyfin:8096", jellyfin_forgot_password_url: "" },
+          notifications: { data: [{ type: "webhook", options: { webhook_url: "http://example.com", auth_header: "x" } }] },
+        },
+      },
+    };
+
+    expect(() => validateConfig(InputConfigSchemaSchema, config, "config file", true)).not.toThrow();
+  });
+
+  test("still rejects unknown curated Seerr keys when enforcement is enabled", () => {
+    const config = {
+      seerr: {
+        main: {
+          base_url: "http://seerr:5055",
+          api_key: "key",
+          notifications: { data: [{ type: "webhook", unknown_agent_key: true }] },
+        },
+      },
+    };
+
+    expect(() => validateConfig(InputConfigSchemaSchema, config, "config file", true)).toThrow("unknown_agent_key");
   });
 
   test("allows dynamic fields that require server-specific validation", () => {
