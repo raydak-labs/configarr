@@ -294,7 +294,10 @@ export class Telemetry {
       }
     }
 
-    const seerrInstanceCount = Object.keys(globalConfig.seerr ?? {}).length;
+    const seerrInstanceCount =
+      globalConfig.seerrEnabled === false
+        ? 0
+        : Object.values(globalConfig.seerr ?? {}).filter((instance) => instance.enabled !== false).length;
 
     return {
       version: getEnvs().CONFIGARR_VERSION || "unknown",
