@@ -24,7 +24,7 @@ import {
 } from "../types/config.types";
 import { ConfigValidationError } from "../validation";
 import type { MediaDownloadClientResource } from "./downloadClient.types";
-import { BaseDownloadClientSync } from "./downloadClientBase";
+import { BaseDownloadClientSync, redactConfiguredSensitiveFields } from "./downloadClientBase";
 import { RadarrDownloadClientSync } from "./downloadClientRadarr";
 
 class MockDownloadClientSync extends BaseDownloadClientSync<MediaDownloadClientResource> {
@@ -1406,6 +1406,179 @@ describe("BaseDownloadClientSync - secret update modes", () => {
         { field: "fields.rpcPath", from: "/rpc", to: "/custom-rpc" },
         { field: "fields.secretToken", from: SECRET_MASK, to: SECRET_MASK },
       ]);
+    });
+  });
+
+  describe("sensitive_fields redaction", () => {
+    const createQuiServerClient = (urlBase = "/proxy/OLD_PROXY_KEY"): DownloadClientResource => ({
+      id: 21,
+      name: "qui-qbit",
+      implementation: "QBittorrent",
+      configContract: "QBittorrentSettings",
+      enable: true,
+      priority: 1,
+      removeCompletedDownloads: true,
+      removeFailedDownloads: true,
+      tags: [],
+      fields: [
+        { name: "host", value: "qui" },
+        { name: "port", value: 7476 },
+        { name: "urlBase", value: urlBase },
+      ],
+    });
+
+    const createQuiSchema = (): DownloadClientResource[] => [
+      {
+        implementation: "QBittorrent",
+        configContract: "QBittorrentSettings",
+        fields: [
+          { name: "host", value: "localhost" },
+          { name: "port", value: 8080 },
+          { name: "urlBase", value: "" },
+        ],
+      },
+    ];
+
+    test("redactConfiguredSensitiveFields masks snake_case, camelCase, and fields.-prefixed names", () => {
+      const changes = [
+        { field: "fields.host", from: "old-host", to: "new-host" },
+        { field: "fields.urlBase", from: "/proxy/OLD", to: "/proxy/NEW" },
+        { field: "fields.customHeader", from: "Bearer old", to: "Bearer new" },
+        { field: "fields.rpcPath", from: "/a", to: "/b" },
+      ];
+
+      expect(redactConfiguredSensitiveFields(changes, ["url_base", "customHeader", "fields.rpc_path"])).toEqual([
+        { field: "fields.host", from: "old-host", to: "new-host" },
+        { field: "fields.urlBase", from: SECRET_MASK, to: SECRET_MASK },
+        { field: "fields.customHeader", from: SECRET_MASK, to: SECRET_MASK },
+        { field: "fields.rpcPath", from: SECRET_MASK, to: SECRET_MASK },
+      ]);
+    });
+
+    test("masks configured sensitive_fields in normal sync while still updating the server with update_password: false", async () => {
+      const quiApi = {
+        getDownloadClientSchema: vi.fn(async () => createQuiSchema()),
+        getDownloadClients: vi.fn(async () => [createQuiServerClient("/proxy/OLD_PROXY_KEY")]),
+        createDownloadClient: vi.fn(async (client: DownloadClientResource) => ({ ...client, id: 1 })),
+        updateDownloadClient: vi.fn(async (_id: string, client: DownloadClientResource) => client),
+        deleteDownloadClient: vi.fn(async () => {}),
+        testDownloadClient: vi.fn(async () => {}),
+        getTags: vi.fn(async () => []),
+        createTag: vi.fn(async (tag: TagResource) => ({ id: 1, ...tag })),
+        deleteTag: vi.fn(async () => {}),
+      };
+      const sync = new RadarrDownloadClientSync(quiApi);
+
+      const result = await sync.syncDownloadClients(
+        {
+          download_clients: {
+            update_password: false,
+            data: [
+              {
+                name: "qui-qbit",
+                type: "qbittorrent",
+                sensitive_fields: ["url_base"],
+                fields: {
+                  host: "qui",
+                  port: 7476,
+                  url_base: "/proxy/NEW_PROXY_KEY",
+                },
+              },
+            ],
+          },
+        },
+        cache,
+      );
+
+      expect(result.updated).toBe(1);
+      expect(quiApi.updateDownloadClient).toHaveBeenCalledTimes(1);
+      const payload = quiApi.updateDownloadClient.mock.calls[0]?.[1];
+      expect(payload?.fields?.find((f) => f.name === "urlBase")?.value).toBe("/proxy/NEW_PROXY_KEY");
+
+      const updateEntry = result.diffEntries.find((e) => e.name === "qui-qbit" && e.action === "update");
+      expect(updateEntry?.fieldChanges).toEqual([{ field: "fields.urlBase", from: SECRET_MASK, to: SECRET_MASK }]);
+      expect(JSON.stringify(result.diffEntries)).not.toContain("OLD_PROXY_KEY");
+      expect(JSON.stringify(result.diffEntries)).not.toContain("NEW_PROXY_KEY");
+    });
+
+    test("masks configured sensitive_fields in dry-run diff output without leaking old or new values", async () => {
+      vi.mocked(getEnvs).mockReturnValue({ DRY_RUN: true, LOG_LEVEL: "fatal" } as ReturnType<typeof getEnvs>);
+      const quiApi = {
+        getDownloadClientSchema: vi.fn(async () => createQuiSchema()),
+        getDownloadClients: vi.fn(async () => [createQuiServerClient("/proxy/OLD_PROXY_KEY")]),
+        createDownloadClient: vi.fn(),
+        updateDownloadClient: vi.fn(),
+        deleteDownloadClient: vi.fn(),
+        testDownloadClient: vi.fn(),
+        getTags: vi.fn(async () => []),
+        createTag: vi.fn(),
+        deleteTag: vi.fn(),
+      };
+      const sync = new RadarrDownloadClientSync(quiApi);
+
+      const result = await sync.syncDownloadClients(
+        {
+          download_clients: {
+            data: [
+              {
+                name: "qui-qbit",
+                type: "qbittorrent",
+                sensitive_fields: ["urlBase"],
+                fields: {
+                  host: "qui-2",
+                  port: 7476,
+                  url_base: "/proxy/NEW_PROXY_KEY",
+                },
+              },
+            ],
+          },
+        },
+        cache,
+      );
+
+      expect(quiApi.updateDownloadClient).not.toHaveBeenCalled();
+      expect(result.updated).toBe(1);
+      const updateEntry = result.diffEntries.find((e) => e.name === "qui-qbit" && e.action === "update");
+      expect(updateEntry?.fieldChanges).toEqual([
+        { field: "fields.host", from: "qui", to: "qui-2" },
+        { field: "fields.urlBase", from: SECRET_MASK, to: SECRET_MASK },
+      ]);
+      expect(JSON.stringify(result.diffEntries)).not.toContain("OLD_PROXY_KEY");
+      expect(JSON.stringify(result.diffEntries)).not.toContain("NEW_PROXY_KEY");
+    });
+
+    test("rejects empty strings in sensitive_fields during validation", async () => {
+      const quiApi = {
+        getDownloadClientSchema: vi.fn(async () => createQuiSchema()),
+        getDownloadClients: vi.fn(async () => []),
+        createDownloadClient: vi.fn(),
+        updateDownloadClient: vi.fn(),
+        deleteDownloadClient: vi.fn(),
+        testDownloadClient: vi.fn(),
+        getTags: vi.fn(async () => []),
+        createTag: vi.fn(),
+        deleteTag: vi.fn(),
+      };
+      const sync = new RadarrDownloadClientSync(quiApi);
+
+      const result = await sync.syncDownloadClients(
+        {
+          download_clients: {
+            data: [
+              {
+                name: "qui-qbit",
+                type: "qbittorrent",
+                sensitive_fields: ["   "],
+                fields: { host: "qui", port: 7476 },
+              },
+            ],
+          },
+        },
+        cache,
+      );
+
+      expect(result.failed).toBe(1);
+      expect(quiApi.createDownloadClient).not.toHaveBeenCalled();
     });
   });
 });

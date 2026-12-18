@@ -35,11 +35,32 @@ const DownloadClientConfigSchema = z.object({
   remove_completed_downloads: z.boolean().optional().default(true),
   remove_failed_downloads: z.boolean().optional().default(true),
   fields: z.record(z.string(), z.unknown()).optional(),
+  sensitive_fields: z.array(z.string().trim().min(1, "Sensitive field name cannot be empty")).optional(),
   tags: z
     .array(z.union([z.string().min(1, "Tag name cannot be empty"), z.number().int().positive("Tag ID must be a positive integer")]))
     .optional()
     .default([]),
 });
+
+function normalizeSensitiveFieldKey(fieldName: string): string {
+  const withoutPrefix = fieldName.trim().replace(/^fields\./i, "");
+  return snakeToCamel(withoutPrefix).toLowerCase();
+}
+
+/**
+ * Redacts output diff values for user-declared `sensitive_fields` without changing
+ * comparison or `update_password` behavior (the server returns these fields in plaintext).
+ */
+export function redactConfiguredSensitiveFields(fieldChanges: FieldChange[], sensitiveFields?: string[]): FieldChange[] {
+  if (!sensitiveFields || sensitiveFields.length === 0) {
+    return fieldChanges;
+  }
+
+  const sensitiveSet = new Set(sensitiveFields.map(normalizeSensitiveFieldKey));
+  return fieldChanges.map((change) =>
+    sensitiveSet.has(normalizeSensitiveFieldKey(change.field)) ? { ...change, from: SECRET_MASK, to: SECRET_MASK } : change,
+  );
+}
 
 export function downloadClientDiffToDiffEntries<T extends DownloadClientShared>(
   diff: DownloadClientDiff<T>,
@@ -52,7 +73,12 @@ export function downloadClientDiffToDiffEntries<T extends DownloadClientShared>(
   }));
 
   for (const { config, fieldChanges } of diff.update) {
-    entries.push({ resourceType: "DownloadClient", name: config.name, action: "update", fieldChanges });
+    entries.push({
+      resourceType: "DownloadClient",
+      name: config.name,
+      action: "update",
+      fieldChanges: redactConfiguredSensitiveFields(fieldChanges, config.sensitive_fields),
+    });
   }
 
   entries.push(

@@ -1253,6 +1253,9 @@ sonarr:
           remove_failed_downloads: true
           tags:
             - "4K" # Tag name (auto-resolved to ID)
+          # Optional: mask additional field values in diff reports/logs (e.g. proxy paths containing tokens)
+          # sensitive_fields:
+          #   - url_base
           fields:
             host: qbittorrent
             port: 8080
@@ -1308,6 +1311,25 @@ A stored secret returned in plaintext is treated like the mask: it is not compar
 If the server reports a secret field as empty or `null` and the configuration sets a non-empty secret, the stored secret is tested like any other: a credential rejection writes the configured secret; a pass keeps the empty stored value.
 
 An omitted secret field means Configarr does not manage that secret. An explicit empty string is a value like any other: with `update_password: true` it clears the stored secret, with `update_password_on_test_fail` it is written together with other changes or after a credential rejection (an empty configured value over an empty stored one is a no-op), and with `update_password: false` it is not written on update and produces no diff.
+
+### Masking additional sensitive fields
+
+Fields named like passwords, API keys, or tokens are redacted in diff reports and logs automatically. If an integration embeds a credential in a normally non-sensitive field — such as a reverse-proxy bearer token in `url_base` — list those field names under `sensitive_fields` on the download client entry (either `snake_case` or `camelCase`, e.g., `url_base` or `urlBase`):
+
+```yaml title="config.yml"
+download_clients:
+  data:
+    - name: "qBittorrent (proxy)"
+      type: qbittorrent
+      sensitive_fields:
+        - url_base
+      fields:
+        host: qui
+        port: 7476
+        url_base: !env SONARR_QUI_PROXY_PATH
+```
+
+`sensitive_fields` only masks previous and proposed values as `********` in console and JSON diff output. Unlike server-masked secret fields, Configarr still compares and updates these fields normally even when `update_password` is `false`.
 
 ### Download Client Configuration <span className="theme-doc-version-badge badge badge--secondary configarr-badge">1.19.0</span>
 

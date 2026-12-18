@@ -195,6 +195,9 @@ sonarr:
     #    tags:
     #      - "4K"
     #      - "High Quality"
+    #    # Optional: mask additional fields in diff reports/logs (e.g. proxy URL paths containing tokens)
+    #    # sensitive_fields:
+    #    #   - url_base
     #    fields:
     #      host: qbittorrent
     #      port: 8080
