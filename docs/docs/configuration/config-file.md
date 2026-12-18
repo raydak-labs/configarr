@@ -1253,7 +1253,7 @@ sonarr:
           remove_failed_downloads: true
           tags:
             - "4K" # Tag name (auto-resolved to ID)
-          # Optional: mask additional field values in diff reports/logs (e.g. proxy paths containing tokens)
+          # Optional: mask additional field values in diff reports (e.g. proxy paths containing tokens)
           # sensitive_fields:
           #   - url_base
           fields:
@@ -1314,22 +1314,24 @@ An omitted secret field means Configarr does not manage that secret. An explicit
 
 ### Masking additional sensitive fields
 
-Fields named like passwords, API keys, or tokens are redacted in diff reports and logs automatically. If an integration embeds a credential in a normally non-sensitive field — such as a reverse-proxy bearer token in `url_base` — list those field names under `sensitive_fields` on the download client entry (either `snake_case` or `camelCase`, e.g., `url_base` or `urlBase`):
+Fields named like passwords, API keys, or tokens are redacted in diff reports automatically. If an integration embeds a credential in a normally non-sensitive field — such as a reverse-proxy bearer token in `url_base` — list those field names under `sensitive_fields` on the download client entry (either `snake_case` or `camelCase`, e.g., `url_base` or `urlBase`):
 
 ```yaml title="config.yml"
-download_clients:
-  data:
-    - name: "qBittorrent (proxy)"
-      type: qbittorrent
-      sensitive_fields:
-        - url_base
-      fields:
-        host: qui
-        port: 7476
-        url_base: !env SONARR_QUI_PROXY_PATH
+sonarr:
+  instance1:
+    download_clients:
+      data:
+        - name: "qBittorrent (proxy)"
+          type: qbittorrent
+          sensitive_fields:
+            - url_base
+          fields:
+            host: qui
+            port: 7476
+            url_base: !env SONARR_QUI_PROXY_PATH
 ```
 
-`sensitive_fields` only masks previous and proposed values as `********` in console and JSON diff output. Unlike server-masked secret fields, Configarr still compares and updates these fields normally even when `update_password` is `false`.
+`sensitive_fields` only masks previous and proposed values as `********` in console and JSON diff reports (including when the previous server value was empty). Unlike server-masked secret fields, Configarr still compares and updates these fields normally even when `update_password` is `false`. A warning is logged if an entry in `sensitive_fields` does not match any field in the download client's schema.
 
 ### Download Client Configuration <span className="theme-doc-version-badge badge badge--secondary configarr-badge">1.19.0</span>
 
