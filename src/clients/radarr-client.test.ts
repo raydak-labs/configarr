@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { logger } from "../logger";
+import { expectDownloadClientRedacted } from "./downloadClientRedaction";
 import { expectNotificationWriteRedacted } from "./notificationWriteRedaction";
 import { RadarrClient } from "./radarr-client";
 
@@ -71,5 +72,11 @@ describe("RadarrClient API v3 compatibility", () => {
 describe("RadarrClient notification writes", () => {
   it("create and update keep the failure body out of logs and errors", async () => {
     await expectNotificationWriteRedacted(new RadarrClient("http://arr.test", "api-key"));
+  });
+});
+
+describe("RadarrClient download client error redaction", () => {
+  it("keeps download client failure bodies out of logs and errors", async () => {
+    await expectDownloadClientRedacted(new RadarrClient("http://arr.test", "api-key"));
   });
 });

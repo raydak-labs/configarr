@@ -281,25 +281,26 @@ export class RadarrClient
 
   // Download Clients
   async getDownloadClientSchema(): Promise<DownloadClientResource[]> {
-    return this.api.v3DownloadclientSchemaList();
+    return this.api.v3DownloadclientSchemaList({ redactResponseErrors: true });
   }
 
   async getDownloadClients(): Promise<DownloadClientResource[]> {
-    return this.api.v3DownloadclientList();
+    return this.api.v3DownloadclientList({ redactResponseErrors: true });
   }
 
   async createDownloadClient(client: DownloadClientResource): Promise<DownloadClientResource> {
-    return this.api.v3DownloadclientCreate(client, forceSaveIfDisabled(client.enable));
+    return this.api.v3DownloadclientCreate(client, forceSaveIfDisabled(client.enable), { redactResponseErrors: true });
   }
 
   async updateDownloadClient(id: string, client: DownloadClientResource): Promise<DownloadClientResource> {
-    return this.api.v3DownloadclientUpdate(+id, client, forceSaveIfDisabled(client.enable));
+    return this.api.v3DownloadclientUpdate(+id, client, forceSaveIfDisabled(client.enable), { redactResponseErrors: true });
   }
 
   async deleteDownloadClient(id: string): Promise<void> {
     return this.api.v3DownloadclientDelete(+id);
   }
 
+  // Leave response errors unredacted: isCredentialTestFailure inspects HTTP status and message.
   async testDownloadClient(client: DownloadClientResource): Promise<void> {
     return this.api.v3DownloadclientTestCreate(client);
   }

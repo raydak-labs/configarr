@@ -254,26 +254,27 @@ export class ReadarrClient
 
   // Download Clients
   async getDownloadClientSchema(): Promise<DownloadClientResource[]> {
-    return this.api.v1DownloadclientSchemaList();
+    return this.api.v1DownloadclientSchemaList({ redactResponseErrors: true });
   }
 
   async getDownloadClients(): Promise<DownloadClientResource[]> {
-    return this.api.v1DownloadclientList();
+    return this.api.v1DownloadclientList({ redactResponseErrors: true });
   }
 
   async createDownloadClient(client: DownloadClientResource): Promise<DownloadClientResource> {
-    return this.api.v1DownloadclientCreate(client, forceSaveIfDisabled(client.enable));
+    return this.api.v1DownloadclientCreate(client, forceSaveIfDisabled(client.enable), { redactResponseErrors: true });
   }
 
   // Note: Readarr's v1 API expects string for update but number for delete
   async updateDownloadClient(id: string, client: DownloadClientResource): Promise<DownloadClientResource> {
-    return this.api.v1DownloadclientUpdate(id, client, forceSaveIfDisabled(client.enable));
+    return this.api.v1DownloadclientUpdate(id, client, forceSaveIfDisabled(client.enable), { redactResponseErrors: true });
   }
 
   async deleteDownloadClient(id: string): Promise<void> {
     return this.api.v1DownloadclientDelete(+id);
   }
 
+  // Leave response errors unredacted: isCredentialTestFailure inspects HTTP status and message.
   async testDownloadClient(client: DownloadClientResource): Promise<void> {
     return this.api.v1DownloadclientTestCreate(client);
   }
