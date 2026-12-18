@@ -550,29 +550,29 @@ export class SonarrClient
   // Download Clients
   async getDownloadClientSchema(): Promise<DownloadClientResource[]> {
     return this.versioned(
-      () => this.apiV3.v3DownloadclientSchemaList(),
-      () => this.apiV5.v5DownloadclientSchemaList(),
+      () => this.apiV3.v3DownloadclientSchemaList({ redactResponseErrors: true }),
+      () => this.apiV5.v5DownloadclientSchemaList({ redactResponseErrors: true }),
     );
   }
 
   async getDownloadClients(): Promise<DownloadClientResource[]> {
     return this.versioned(
-      () => this.apiV3.v3DownloadclientList(),
-      () => this.apiV5.v5DownloadclientList(),
+      () => this.apiV3.v3DownloadclientList({ redactResponseErrors: true }),
+      () => this.apiV5.v5DownloadclientList({ redactResponseErrors: true }),
     );
   }
 
   async createDownloadClient(client: DownloadClientResource): Promise<DownloadClientResource> {
     return this.versioned(
-      () => this.apiV3.v3DownloadclientCreate(client, forceSaveIfDisabled(client.enable)),
-      () => this.apiV5.v5DownloadclientCreate(client, this.v5DownloadClientOptions(client)),
+      () => this.apiV3.v3DownloadclientCreate(client, forceSaveIfDisabled(client.enable), { redactResponseErrors: true }),
+      () => this.apiV5.v5DownloadclientCreate(client, this.v5DownloadClientOptions(client), { redactResponseErrors: true }),
     );
   }
 
   async updateDownloadClient(id: string, client: DownloadClientResource): Promise<DownloadClientResource> {
     return this.versioned(
-      () => this.apiV3.v3DownloadclientUpdate(+id, client, forceSaveIfDisabled(client.enable)),
-      () => this.apiV5.v5DownloadclientUpdate(+id, client, this.v5DownloadClientOptions(client)),
+      () => this.apiV3.v3DownloadclientUpdate(+id, client, forceSaveIfDisabled(client.enable), { redactResponseErrors: true }),
+      () => this.apiV5.v5DownloadclientUpdate(+id, client, this.v5DownloadClientOptions(client), { redactResponseErrors: true }),
     );
   }
 
@@ -583,6 +583,7 @@ export class SonarrClient
     );
   }
 
+  // Leave response errors unredacted: isCredentialTestFailure inspects HTTP status and message.
   async testDownloadClient(client: DownloadClientResource): Promise<void> {
     return this.versioned(
       () => this.apiV3.v3DownloadclientTestCreate(client),

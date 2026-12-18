@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChaptarrClient } from "./chaptarr-client";
+import { expectDownloadClientRedacted } from "./downloadClientRedaction";
 
 describe("ChaptarrClient remote path mappings", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -55,5 +56,11 @@ describe("ChaptarrClient remote path mappings", () => {
       localPath: "/data/downloads",
     });
     expect(bodies).toMatchObject([{ id: 1, downloadClientId: 0 }]);
+  });
+});
+
+describe("ChaptarrClient download client error redaction", () => {
+  it("keeps download client failure bodies out of logs and errors", async () => {
+    await expectDownloadClientRedacted(new ChaptarrClient("http://arr.test", "api-key"));
   });
 });

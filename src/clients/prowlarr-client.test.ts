@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { expectDownloadClientRedacted } from "./downloadClientRedaction";
 import { expectNotificationWriteRedacted } from "./notificationWriteRedaction";
 import { ProwlarrClient } from "./prowlarr-client";
 
@@ -73,8 +74,17 @@ describe("ProwlarrClient", () => {
     await c.createIndexer({ name: "tpb", enable: false });
     await c.updateIndexer("10", { name: "tpb", enable: true });
 
-    expect(api.v1DownloadclientCreate).toHaveBeenCalledWith({ name: "bh", enable: false }, { forceSave: true });
-    expect(api.v1DownloadclientUpdate).toHaveBeenCalledWith("9", { name: "bh", enable: false }, { forceSave: true });
+    expect(api.v1DownloadclientCreate).toHaveBeenCalledWith(
+      { name: "bh", enable: false },
+      { forceSave: true },
+      { redactResponseErrors: true },
+    );
+    expect(api.v1DownloadclientUpdate).toHaveBeenCalledWith(
+      "9",
+      { name: "bh", enable: false },
+      { forceSave: true },
+      { redactResponseErrors: true },
+    );
     expect(api.v1IndexerCreate).toHaveBeenCalledWith({ name: "tpb", enable: false }, { forceSave: true });
     expect(api.v1IndexerUpdate).toHaveBeenCalledWith("10", { name: "tpb", enable: true }, { forceSave: false });
   });
@@ -109,5 +119,14 @@ describe("ProwlarrClient notification writes", () => {
     vi.resetModules();
     const { ProwlarrClient: RealClient } = await import("./prowlarr-client");
     await expectNotificationWriteRedacted(new RealClient("http://arr.test", "api-key"));
+  });
+});
+
+describe("ProwlarrClient download client error redaction", () => {
+  it("keeps download client failure bodies out of logs and errors", async () => {
+    vi.doUnmock("../__generated__/prowlarr/Api");
+    vi.resetModules();
+    const { ProwlarrClient: RealClient } = await import("./prowlarr-client");
+    await expectDownloadClientRedacted(new RealClient("http://arr.test", "api-key"));
   });
 });

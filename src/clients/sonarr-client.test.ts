@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SeasonPackUpgradeType } from "../__generated__/sonarr-v5/data-contracts";
 import { logger } from "../logger";
+import { expectDownloadClientRedacted } from "./downloadClientRedaction";
 import { expectNotificationWriteRedacted } from "./notificationWriteRedaction";
 import { SonarrClient } from "./sonarr-client";
 
@@ -535,5 +536,11 @@ describe("SonarrClient", () => {
 describe("SonarrClient notification writes", () => {
   it("create and update keep the failure body out of logs and errors", async () => {
     await expectNotificationWriteRedacted(new SonarrClient("http://arr.test", "api-key"));
+  });
+});
+
+describe("SonarrClient download client error redaction", () => {
+  it.each(["v3", "v5"] as const)("redacts download client errors on API %s", async (apiVersion) => {
+    await expectDownloadClientRedacted(new SonarrClient("http://arr.test", "api-key"), apiVersion);
   });
 });
