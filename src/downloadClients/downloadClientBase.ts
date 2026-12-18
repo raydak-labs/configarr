@@ -35,11 +35,35 @@ const DownloadClientConfigSchema = z.object({
   remove_completed_downloads: z.boolean().optional().default(true),
   remove_failed_downloads: z.boolean().optional().default(true),
   fields: z.record(z.string(), z.unknown()).optional(),
+  sensitive_fields: z.array(z.string().trim().min(1, "Sensitive field name cannot be empty")).optional(),
   tags: z
     .array(z.union([z.string().min(1, "Tag name cannot be empty"), z.number().int().positive("Tag ID must be a positive integer")]))
     .optional()
     .default([]),
 });
+
+function normalizeSensitiveFieldKey(fieldName: string): string {
+  const withoutPrefix = fieldName.trim().replace(/^fields\./i, "");
+  return snakeToCamel(withoutPrefix).toLowerCase();
+}
+
+/**
+ * Redacts output diff values for user-declared `sensitive_fields` without changing
+ * comparison or `update_password` behavior (the server returns these fields in plaintext).
+ * Only matches `fields.*` entries so top-level properties like `priority` are never masked.
+ */
+export function redactConfiguredSensitiveFields(fieldChanges: FieldChange[], sensitiveFields?: string[]): FieldChange[] {
+  if (!sensitiveFields || sensitiveFields.length === 0) {
+    return fieldChanges;
+  }
+
+  const sensitiveSet = new Set(sensitiveFields.map(normalizeSensitiveFieldKey));
+  return fieldChanges.map((change) =>
+    /^fields\./i.test(change.field) && sensitiveSet.has(normalizeSensitiveFieldKey(change.field))
+      ? { ...change, from: SECRET_MASK, to: SECRET_MASK }
+      : change,
+  );
+}
 
 export function downloadClientDiffToDiffEntries<T extends DownloadClientShared>(
   diff: DownloadClientDiff<T>,
@@ -52,7 +76,12 @@ export function downloadClientDiffToDiffEntries<T extends DownloadClientShared>(
   }));
 
   for (const { config, fieldChanges } of diff.update) {
-    entries.push({ resourceType: "DownloadClient", name: config.name, action: "update", fieldChanges });
+    entries.push({
+      resourceType: "DownloadClient",
+      name: config.name,
+      action: "update",
+      fieldChanges: redactConfiguredSensitiveFields(fieldChanges, config.sensitive_fields),
+    });
   }
 
   entries.push(
@@ -361,6 +390,15 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
         }
       }
 
+      if (config.sensitive_fields && config.sensitive_fields.length > 0) {
+        const normalizedSchemaNames = new Set(Array.from(schemaFieldNames, (name) => name.toLowerCase()));
+        for (const sensitiveField of config.sensitive_fields) {
+          if (!normalizedSchemaNames.has(normalizeSensitiveFieldKey(sensitiveField))) {
+            warnings.push(`Sensitive field '${sensitiveField}' does not match any field for download client type '${config.type}'`);
+          }
+        }
+      }
+
       for (const field of requiredFields) {
         const fieldName = field.name;
         // Check if the field exists in either the original config or normalized fields
@@ -428,9 +466,10 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
           // In test-failure mode a specified secret is part of every update: the other field
           // differences trigger the write, so send the configured secret with them.
           const includesSecret = isTestFailureMode && this.hasConfiguredSecretField(config);
-          const fieldChanges = includesSecret
+          const rawFieldChanges = includesSecret
             ? [...comparison.changes, ...this.getMaskedSecretFieldChanges(config, serverClient, cache)]
             : comparison.changes;
+          const fieldChanges = redactConfiguredSensitiveFields(rawFieldChanges, config.sensitive_fields);
           const partialUpdate = this.shouldUsePartialUpdate(config);
           update.push({
             config,

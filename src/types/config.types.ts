@@ -394,6 +394,7 @@ export const InputConfigDownloadClientSchema = z.object({
   remove_completed_downloads: z.boolean().optional(),
   remove_failed_downloads: z.boolean().optional(),
   fields: z.record(z.string(), z.any()).optional(),
+  sensitive_fields: z.array(z.string().trim().min(1)).optional(),
   tags: z.array(z.union([z.string(), z.number()])).optional(),
 });
 export type InputConfigDownloadClient = z.infer<typeof InputConfigDownloadClientSchema>;
