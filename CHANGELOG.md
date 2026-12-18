@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.43.0](https://github.com/raydak-labs/configarr/compare/v1.42.0...v1.43.0) (2026-12-18)
+
+
+### Features
+
+* support sensitive_fields for download client redaction ([#673](https://github.com/raydak-labs/configarr/issues/673)) ([d2986d9](https://github.com/raydak-labs/configarr/commit/d2986d99e7a36195c656cb4c556422d104a887c7))
+
+
+### Bug Fixes
+
+* redact HTTP error responses for download client requests ([#672](https://github.com/raydak-labs/configarr/issues/672)) ([2318e17](https://github.com/raydak-labs/configarr/commit/2318e17fc7c3b261f46afb7bd8c7a955aac9e069))
+
 ## [1.42.0](https://github.com/raydak-labs/configarr/compare/v1.41.1...v1.42.0) (2026-12-17)
 
 
