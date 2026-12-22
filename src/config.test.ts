@@ -906,7 +906,7 @@ describe("mergeConfigsAndTemplates", () => {
     expect(result.config.delete_unmanaged_tags).toEqual({ enabled: true, ignore: ["keep-me"] });
   });
 
-  test("warns that a boolean delete_unmanaged_* is ignored", async () => {
+  test("warns that a boolean delete_unmanaged_* does not enable cleanup", async () => {
     vi.spyOn(reclarrImporter, "loadRecyclarrTemplates").mockReturnValue(new Map());
     vi.spyOn(localImporter, "loadLocalRecyclarrTemplate").mockReturnValue(new Map());
     vi.spyOn(trashGuide, "loadQPFromTrash").mockReturnValue(Promise.resolve(new Map()));
@@ -919,7 +919,7 @@ describe("mergeConfigsAndTemplates", () => {
       "LIDARR",
     );
 
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("'delete_unmanaged_metadata_profiles: true' in the instance is ignored"));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("'delete_unmanaged_metadata_profiles: true' in the instance is not supported"));
     expect(result.config.delete_unmanaged_metadata_profiles?.enabled).toBeFalsy();
   });
 

@@ -72,7 +72,7 @@ const DELETE_UNMANAGED_KEYS = [
 const INSTANCE_ONLY_DELETE_KEYS: readonly string[] = ["delete_unmanaged_custom_formats", "delete_unmanaged_quality_profiles"];
 
 /**
- * Lenient validation passes `delete_unmanaged_*: true` through, where it is ignored. Only warn:
+ * Lenient validation passes `delete_unmanaged_*: true` through, where it never enables cleanup. Only warn:
  * starting to delete would remove data for configs that have run like this without deletions.
  */
 export const warnOnBooleanDeleteUnmanaged = (source: object, from: "instance" | "template") => {
@@ -80,7 +80,7 @@ export const warnOnBooleanDeleteUnmanaged = (source: object, from: "instance" | 
     const value = (source as Record<string, unknown>)[key];
     if (typeof value === "boolean") {
       const where = from === "template" && INSTANCE_ONLY_DELETE_KEYS.includes(key) ? " on the instance" : "";
-      logger.warn(`'${key}: ${value}' in the ${from} is ignored. Use '${key}: { enabled: ${value} }'${where} instead.`);
+      logger.warn(`'${key}: ${value}' in the ${from} is not supported and does not enable cleanup. Use '${key}: { enabled: ${value} }'${where} instead.`);
     }
   }
 };
