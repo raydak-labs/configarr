@@ -1,12 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { configureApi } from "./clients/client";
+import { writeJsonDiffReport } from "./diffReport/formatters/jsonFormatter";
 import { logger } from "./logger";
 import { run } from "./run";
 
 const sonarrRun = vi.hoisted(() => vi.fn());
 const seerrRun = vi.hoisted(() => vi.fn());
 const config = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
-const envs = vi.hoisted(() => ({ CONFIGARR_VERSION: "test", DRY_RUN: false, STOP_ON_ERROR: false }));
+const envs = vi.hoisted(() => ({
+  CONFIGARR_VERSION: "test",
+  DRY_RUN: false,
+  STOP_ON_ERROR: false,
+  CONFIGARR_DIFF_OUTPUT_FILE: undefined as string | undefined,
+}));
 
 vi.mock("./env", () => ({
   getBuildInfo: () => ({ buildTime: "", githubRunId: "", githubSha: "" }),
@@ -81,6 +87,7 @@ describe("run", () => {
     vi.clearAllMocks();
     config.current = { sonarrEnabled: 0 };
     envs.STOP_ON_ERROR = false;
+    envs.CONFIGARR_DIFF_OUTPUT_FILE = undefined;
   });
 
   it("does not run Sonarr when sonarrEnabled is falsy zero", async () => {
@@ -134,6 +141,25 @@ describe("run", () => {
 
     await expect(run()).rejects.toThrow("SEERR - main failed: media_server: failed");
     expect(logger.error).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes the diff file with the reports collected before a stop", async () => {
+    envs.STOP_ON_ERROR = true;
+    envs.CONFIGARR_DIFF_OUTPUT_FILE = "/tmp/diff.json";
+    config.current = {
+      seerr: {
+        first: { base_url: "http://seerr:5055", api_key: "key" },
+        second: { base_url: "http://seerr:5056", api_key: "key" },
+        third: { base_url: "http://seerr:5057", api_key: "key" },
+      },
+    };
+    const first = { arrType: "SEERR", instanceName: "first", entries: [] };
+    seerrRun.mockResolvedValueOnce({ report: first, errors: [] }).mockRejectedValueOnce(new Error("boom"));
+
+    await expect(run()).rejects.toThrow("boom");
+
+    expect(seerrRun).toHaveBeenCalledTimes(2);
+    expect(writeJsonDiffReport).toHaveBeenCalledExactlyOnceWith("/tmp/diff.json", [first], false);
   });
 
   describe("a Sonarr download client write that was rejected", () => {
