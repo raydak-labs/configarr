@@ -287,7 +287,7 @@ export const mergeConfigsAndTemplates = async (
   const cfGroupOptions: TransformTrashCFGroupsOptions = {
     silenceRequiredCfGroupExclusionWarnings: globalConfig.silenceRequiredCfGroupExclusionWarnings === true,
   };
-  warnOnBooleanDeleteUnmanaged(instanceConfig);
+  warnOnBooleanDeleteUnmanaged(instanceConfig, "instance");
   if (instanceConfig.include) {
     await includeTemplateOrderDefault(
       instanceConfig.include,

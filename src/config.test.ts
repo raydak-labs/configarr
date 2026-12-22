@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import yaml from "yaml";
 import { getSecrets, parseSeerrInstances, resetSecretsCache, transformConfig, validateConfig as validateMergedConfig } from "./config";
 import { mergeConfigsAndTemplates } from "./configMerge";
-import { isTrashQualityDefinition } from "./configTemplates";
+import { isTrashQualityDefinition, warnOnBooleanDeleteUnmanaged } from "./configTemplates";
 import * as env from "./env";
 import * as localImporter from "./local-importer";
 import { logger } from "./logger";
@@ -906,7 +906,7 @@ describe("mergeConfigsAndTemplates", () => {
     expect(result.config.delete_unmanaged_tags).toEqual({ enabled: true, ignore: ["keep-me"] });
   });
 
-  test("warns that a boolean delete_unmanaged_* deletes nothing", async () => {
+  test("warns that a boolean delete_unmanaged_* is ignored", async () => {
     vi.spyOn(reclarrImporter, "loadRecyclarrTemplates").mockReturnValue(new Map());
     vi.spyOn(localImporter, "loadLocalRecyclarrTemplate").mockReturnValue(new Map());
     vi.spyOn(trashGuide, "loadQPFromTrash").mockReturnValue(Promise.resolve(new Map()));
@@ -919,8 +919,17 @@ describe("mergeConfigsAndTemplates", () => {
       "LIDARR",
     );
 
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("'delete_unmanaged_metadata_profiles: true' has no effect"));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("'delete_unmanaged_metadata_profiles: true' in the instance is ignored"));
     expect(result.config.delete_unmanaged_metadata_profiles?.enabled).toBeFalsy();
+  });
+
+  test("points instance-only delete_unmanaged_* booleans in a template to the instance", () => {
+    const warn = vi.spyOn(logger, "warn");
+
+    warnOnBooleanDeleteUnmanaged({ delete_unmanaged_quality_profiles: true, delete_unmanaged_tags: true }, "template");
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("Use 'delete_unmanaged_quality_profiles: { enabled: true }' on the instance"));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("Use 'delete_unmanaged_tags: { enabled: true }' instead"));
   });
 
   test("merges template tag settings, with the instance taking the lead", async () => {

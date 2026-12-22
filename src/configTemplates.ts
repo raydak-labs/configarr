@@ -68,15 +68,19 @@ const DELETE_UNMANAGED_KEYS = [
   "delete_unmanaged_tags",
 ] as const;
 
+/** Read from the instance only; the template merge does not take these over, in any form. */
+const INSTANCE_ONLY_DELETE_KEYS: readonly string[] = ["delete_unmanaged_custom_formats", "delete_unmanaged_quality_profiles"];
+
 /**
- * Lenient validation passes `delete_unmanaged_*: true` through, where it deletes nothing. Only warn:
+ * Lenient validation passes `delete_unmanaged_*: true` through, where it is ignored. Only warn:
  * starting to delete would remove data for configs that have run like this without deletions.
  */
-export const warnOnBooleanDeleteUnmanaged = (source: object) => {
+export const warnOnBooleanDeleteUnmanaged = (source: object, from: "instance" | "template") => {
   for (const key of DELETE_UNMANAGED_KEYS) {
     const value = (source as Record<string, unknown>)[key];
     if (typeof value === "boolean") {
-      logger.warn(`'${key}: ${value}' has no effect, nothing is deleted. Use '${key}: { enabled: ${value} }' instead.`);
+      const where = from === "template" && INSTANCE_ONLY_DELETE_KEYS.includes(key) ? " on the instance" : "";
+      logger.warn(`'${key}: ${value}' in the ${from} is ignored. Use '${key}: { enabled: ${value} }'${where} instead.`);
     }
   }
 };
@@ -94,7 +98,7 @@ const includeRecyclarrTemplate = (
     cfGroupOptions?: TransformTrashCFGroupsOptions;
   },
 ) => {
-  warnOnBooleanDeleteUnmanaged(template);
+  warnOnBooleanDeleteUnmanaged(template, "template");
   if (template.custom_format_groups) {
     expandAndAppendCustomFormatGroups(template.custom_format_groups, trashCFGroupMapping, mergedTemplates, cfGroupOptions);
   }
