@@ -22,7 +22,7 @@ export class ProwlarrSyncer {
     if (instance.indexer_config !== undefined) {
       throw new ConfigValidationError("indexer_config is not supported on Prowlarr");
     }
-    warnOnBooleanDeleteUnmanaged(instance, "instance");
+    warnOnBooleanDeleteUnmanaged({ delete_unmanaged_tags: instance.delete_unmanaged_tags }, "instance");
 
     const client = getClient("PROWLARR");
     const diffCollector = new DiffCollector();
