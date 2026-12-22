@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.43.1](https://github.com/raydak-labs/configarr/compare/v1.43.0...v1.43.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* fail the instance when a download client change is rejected ([#678](https://github.com/raydak-labs/configarr/issues/678)) ([5d48010](https://github.com/raydak-labs/configarr/commit/5d480104bc9c5e5041eb5a4c2e36b9344d533a46)), closes [#676](https://github.com/raydak-labs/configarr/issues/676)
+* respect log settings and write the diff file when a run stops early ([#680](https://github.com/raydak-labs/configarr/issues/680)) ([584b858](https://github.com/raydak-labs/configarr/commit/584b858f6854e6e66d9a7d71df7c5f7f2e66e2df))
+
 ## [1.43.0](https://github.com/raydak-labs/configarr/compare/v1.42.0...v1.43.0) (2026-12-18)
 
 
