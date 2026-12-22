@@ -21,10 +21,6 @@ concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-env:
-  # renovate: datasource=npm depName=renovate
-  RENOVATE_VERSION: "45.3.2"
-
 jobs:
   changes:
     if: ${{ !github.event.pull_request.draft }}
@@ -87,52 +83,16 @@ jobs:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
 
-  actionlint:
+  lint:
     needs: changes
     if: needs.changes.outputs.lint == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.changes.outputs.sha }}
-          persist-credentials: false
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-        with:
-          cache_save: false
-      - run: actionlint -color .github/workflows/*.yml
-
-  renovate-config:
-    needs: changes
-    if: needs.changes.outputs.lint == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.changes.outputs.sha }}
-          persist-credentials: false
-      - run: npx --yes --package "renovate@${RENOVATE_VERSION}" -- renovate-config-validator --strict
-
-  zizmor:
-    needs: changes
-    if: needs.changes.outputs.lint == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.changes.outputs.sha }}
-          persist-credentials: false
-      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
-        with:
-          inputs: .github/workflows
-          advanced-security: false
-          annotations: true
+    uses: BlackDark/agent-presets/.github/workflows/lint.yml@62b2ad26f13ccfbced844e3e6060e350d6cb9942 # v1.1.0
+    with:
+      ref: ${{ needs.changes.outputs.sha }}
 
   check:
     if: always()
-    needs: [changes, app, actionlint, renovate-config, zizmor]
+    needs: [changes, app, lint]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
