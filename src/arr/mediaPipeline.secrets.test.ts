@@ -17,7 +17,7 @@ const configWithoutRemotePaths = (): MergedConfigInstance =>
 
 const context = (): MediaSyncContext => {
   const syncs = {
-    downloadClients: { syncDownloadClients: vi.fn().mockResolvedValue({ diffEntries: [] }) },
+    downloadClients: { syncDownloadClients: vi.fn().mockResolvedValue({ failed: 0, errors: [], diffEntries: [] }) },
   } as unknown as MediaFeatureSyncs;
 
   return {
@@ -55,6 +55,7 @@ describe("completeMediaSync", () => {
       updated: 1,
       removed: 0,
       failed: 0,
+      errors: [],
       diffEntries: [
         {
           resourceType: "DownloadClient",
@@ -65,7 +66,7 @@ describe("completeMediaSync", () => {
       ],
     });
 
-    const report = await completeMediaSync(ctx);
+    const { report } = await completeMediaSync(ctx);
 
     expect(JSON.stringify(report)).not.toContain("SUPERSECRET123");
     expect(report.entries[0]!.fieldChanges).toEqual([{ field: "fields.password", from: "********", to: "********" }]);

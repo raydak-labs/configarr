@@ -36,6 +36,7 @@ import {
   cleanupMediaE2e,
   cleanupMediaIndexerFixtures,
   defaultDelayProfile,
+  expectRejectedDownloadClientUpdateFailsRun,
   findNamed,
   type MediaBaseline,
   nonE2eNames,
@@ -1157,6 +1158,10 @@ describe("sonarr (live)", () => {
       bypassIfHighestQuality: true,
       preferredProtocol: "usenet",
     });
+  });
+
+  test("a rejected download client update fails the run", async () => {
+    await expectRejectedDownloadClientUpdateFailsRun("SONARR", client, (download_clients) => mediaConfig("SONARR", { download_clients }));
   });
 
   test("download clients, their config and remote paths", async () => {

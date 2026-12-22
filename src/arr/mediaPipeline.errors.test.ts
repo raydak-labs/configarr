@@ -4,7 +4,8 @@
  * A failing write must not resolve normally: `completeMediaSync` has to reject so that the
  * instance loop in src/run.ts counts the instance as a failure instead of reporting a green
  * summary for a configuration that was never applied. Every boundary keeps logging the failure
- * before it propagates.
+ * before it propagates. Rejected download client writes do not stop the remaining stages, so they
+ * come back in `errors` instead.
  *
  * ConfigValidationError keeps its documented behavior on every boundary (log + propagate).
  */
@@ -51,7 +52,9 @@ const syncs = (): MediaFeatureSyncs =>
       sync: vi.fn(async () => ({ diffEntries: [] })),
     },
     root: { syncRootFolders: vi.fn(async () => ({ added: 0, removed: 0, updated: 0, diffEntries: [] })) },
-    downloadClients: { syncDownloadClients: vi.fn(async () => ({ added: 0, updated: 0, removed: 0, failed: 0, diffEntries: [] })) },
+    downloadClients: {
+      syncDownloadClients: vi.fn(async () => ({ added: 0, updated: 0, removed: 0, failed: 0, errors: [], diffEntries: [] })),
+    },
   }) as unknown as MediaFeatureSyncs;
 
 const complete = (syncObjects: MediaFeatureSyncs, instanceConfig: object) =>
@@ -82,6 +85,26 @@ describe("completeMediaSync error propagation", () => {
 
     await expect(complete(syncObjects, DOWNLOAD_CLIENTS)).rejects.toThrow("500 from /api/v3/downloadclient");
     expect(logger.error).toHaveBeenCalledWith("Failed to sync download clients: 500 from /api/v3/downloadclient");
+  });
+
+  it("returns rejected download client writes as errors and still runs the remaining stages", async () => {
+    const syncObjects = syncs();
+    const rejected = "Update download client 'qbit' failed: Request failed (HTTP 400)";
+    vi.mocked(syncObjects.downloadClients.syncDownloadClients).mockResolvedValue({
+      added: 0,
+      updated: 0,
+      removed: 0,
+      failed: 1,
+      errors: [rejected],
+      diffEntries: [],
+    });
+
+    const { errors } = await complete(syncObjects, {
+      download_clients: { ...DOWNLOAD_CLIENTS.download_clients, ...REMOTE_PATHS.download_clients },
+    });
+
+    expect(errors).toEqual([rejected]);
+    expect(syncRemotePaths).toHaveBeenCalledOnce();
   });
 
   it("propagates a download client config sync failure after logging it", async () => {

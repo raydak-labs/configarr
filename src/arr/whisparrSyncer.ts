@@ -1,7 +1,7 @@
 import { DownloadProtocol } from "../__generated__/whisparr/data-contracts";
 import { getClient } from "../clients/client";
 import { StandardDelayProfileSync } from "../delayProfiles/delayProfileBase";
-import type { InstanceDiffReport } from "../diffReport/diffReport.types";
+import type { InstanceRunResult } from "../diffReport/diffReport.types";
 import { WhisparrDownloadClientSync } from "../downloadClients/downloadClientWhisparr";
 import { WhisparrHostConfigSync } from "../hostConfig/hostConfigWhisparr";
 import { MediaManagementSync } from "../mediaManagement/mediaManagement";
@@ -15,7 +15,7 @@ import { completeMediaSync, runMediaSyncToQualityProfiles } from "./mediaPipelin
 const ARR = "WHISPARR" as const;
 
 export class WhisparrSyncer {
-  async run(globalConfig: InputConfigSchema, instance: InputConfigArrInstance, instanceName: string): Promise<InstanceDiffReport> {
+  async run(globalConfig: InputConfigSchema, instance: InputConfigArrInstance, instanceName: string): Promise<InstanceRunResult> {
     const client = getClient(ARR);
     const ctx = await runMediaSyncToQualityProfiles({
       arrType: ARR,

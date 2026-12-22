@@ -1,7 +1,7 @@
 import type { HostConfigResource } from "../__generated__/lidarr/data-contracts";
 import { getClient } from "../clients/client";
 import { DelayProfileLidarrSync } from "../delayProfiles/delayProfileLidarr";
-import type { InstanceDiffReport } from "../diffReport/diffReport.types";
+import type { InstanceRunResult } from "../diffReport/diffReport.types";
 import { LidarrDownloadClientSync } from "../downloadClients/downloadClientLidarr";
 import { BackupHostConfigSync } from "../hostConfig/hostConfigSync";
 import { MediaManagementSync } from "../mediaManagement/mediaManagement";
@@ -16,7 +16,7 @@ import { completeMediaSync, runMediaSyncToQualityProfiles } from "./mediaPipelin
 const ARR = "LIDARR" as const;
 
 export class LidarrSyncer {
-  async run(globalConfig: InputConfigSchema, instance: InputConfigArrInstance, instanceName: string): Promise<InstanceDiffReport> {
+  async run(globalConfig: InputConfigSchema, instance: InputConfigArrInstance, instanceName: string): Promise<InstanceRunResult> {
     const client = getClient(ARR);
     const ctx = await runMediaSyncToQualityProfiles({
       arrType: ARR,

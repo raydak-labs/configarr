@@ -73,7 +73,9 @@ export interface DownloadClientSyncResult {
   added: number;
   updated: number;
   removed: number;
-  /** Creates, updates and deletes that failed. Individual failures are logged, not thrown. */
+  /** Configured or unmanaged clients left unapplied: rejected writes plus entries skipped by validation. */
   failed: number;
+  /** One message per create, update or delete that failed. Entries skipped by validation only warn, so they are not listed. */
+  errors: string[];
   diffEntries: DiffEntry[];
 }

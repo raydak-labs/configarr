@@ -62,7 +62,7 @@ import {
 import type { DelayProfileShared } from "../delayProfiles/delayProfile.types";
 import { type BaseDelayProfileSync, delayProfilesToDiffEntries } from "../delayProfiles/delayProfileBase";
 import { DiffCollector } from "../diffReport/diffCollector";
-import type { DiffEntry, InstanceDiffReport } from "../diffReport/diffReport.types";
+import type { DiffEntry, InstanceRunResult } from "../diffReport/diffReport.types";
 import { downloadClientConfigDiffToDiffEntries, syncDownloadClientConfig } from "../downloadClientConfig/downloadClientConfigSyncer";
 import type { BaseDownloadClientSync } from "../downloadClients/downloadClientBase";
 import { getEnvs } from "../env";
@@ -519,11 +519,13 @@ export const runMediaSyncToQualityProfiles = async <T extends MediaArrType>(
 
 /**
  * Complete remaining synchronization steps for media *arr instances and prune unmanaged tags.
- * Returns the final instance diff report containing all applied and planned resource changes.
+ * Returns the diff report of all applied and planned resource changes, plus the write failures
+ * that did not stop the remaining stages.
  */
-export const completeMediaSync = async <T extends MediaArrType>(ctx: MediaSyncContext<T>): Promise<InstanceDiffReport> => {
+export const completeMediaSync = async <T extends MediaArrType>(ctx: MediaSyncContext<T>): Promise<InstanceRunResult> => {
   const { arrType, instanceName, client, config, serverCache, collector, syncs } = ctx;
   const delaySync = syncs.delay;
+  const errors: string[] = [];
 
   const rootFolderResult = !config.root_folders
     ? { added: 0, removed: 0, updated: 0, diffEntries: [] }
@@ -590,6 +592,7 @@ export const completeMediaSync = async <T extends MediaArrType>(ctx: MediaSyncCo
       const downloadClientsResult = await syncs.downloadClients.syncDownloadClients(config, serverCache);
       collector.add(downloadClientsResult.diffEntries);
       downloadClientsFailed = downloadClientsResult.failed > 0;
+      errors.push(...downloadClientsResult.errors);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       logger.error(`Failed to sync download clients: ${message}`);
@@ -671,6 +674,7 @@ export const completeMediaSync = async <T extends MediaArrType>(ctx: MediaSyncCo
         if (err instanceof ConfigValidationError) {
           throw err;
         }
+        errors.push(`Failed to delete unmanaged tags: ${message}`);
         // Deletions before the failure really happened; still report them.
         if (err instanceof TagDeletionError) {
           collector.add(err.partial.diffEntries);
@@ -683,5 +687,5 @@ export const completeMediaSync = async <T extends MediaArrType>(ctx: MediaSyncCo
     collector.add(await syncs.hostConfig.sync(config.host_config));
   }
 
-  return { arrType, instanceName, entries: collector.getEntries() };
+  return { report: { arrType, instanceName, entries: collector.getEntries() }, errors };
 };

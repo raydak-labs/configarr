@@ -618,8 +618,12 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
     await ensureTags(this.getApi(), serverCache, [...allMissingTags]);
   }
 
-  private async createClients(configs: InputConfigDownloadClient[], serverCache: ServerCache): Promise<InputConfigDownloadClient[]> {
+  private async createClients(
+    configs: InputConfigDownloadClient[],
+    serverCache: ServerCache,
+  ): Promise<{ created: InputConfigDownloadClient[]; errors: string[] }> {
     const created: InputConfigDownloadClient[] = [];
+    const errors: string[] = [];
 
     for (const config of configs) {
       try {
@@ -632,19 +636,22 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
         this.logger.info(`Created download client: '${config.name}' (${config.type})`);
       } catch (error: unknown) {
         const errorMessage = error instanceof Error ? error.message : String(error);
-        this.logger.error(`Create download client '${config.name}' failed: ${errorMessage}`);
+        const message = `Create download client '${config.name}' failed: ${errorMessage}`;
+        this.logger.error(message);
+        errors.push(message);
       }
     }
 
-    return created;
+    return { created, errors };
   }
 
   private async updateClients(
     updates: DownloadClientDiff<T>["update"],
     serverCache: ServerCache,
     updatePassword: SecretUpdateMode,
-  ): Promise<DownloadClientDiff<T>["update"]> {
+  ): Promise<{ updated: DownloadClientDiff<T>["update"]; errors: string[] }> {
     const updated: DownloadClientDiff<T>["update"] = [];
+    const errors: string[] = [];
 
     for (const item of updates) {
       const { config, server, partialUpdate } = item;
@@ -661,15 +668,18 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
         this.logger.info(`Updated download client: '${config.name}' (${config.type})`);
       } catch (error: unknown) {
         const errorMessage = error instanceof Error ? error.message : String(error);
-        this.logger.error(`Update download client '${config.name}' failed: ${errorMessage}`);
+        const message = `Update download client '${config.name}' failed: ${errorMessage}`;
+        this.logger.error(message);
+        errors.push(message);
       }
     }
 
-    return updated;
+    return { updated, errors };
   }
 
-  private async deleteUnmanagedClients(unmanagedClients: T[]): Promise<T[]> {
+  private async deleteUnmanagedClients(unmanagedClients: T[]): Promise<{ removed: T[]; errors: string[] }> {
     const removed: T[] = [];
+    const errors: string[] = [];
 
     for (const client of unmanagedClients) {
       try {
@@ -679,7 +689,9 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
         this.logger.info(`Deleted unmanaged download client: '${client.name ?? "Unknown"}'`);
       } catch (error: unknown) {
         const errorMessage = error instanceof Error ? error.message : String(error);
-        this.logger.error(`Delete download client '${client.name ?? "Unknown"}' failed: ${errorMessage}`);
+        const message = `Delete download client '${client.name ?? "Unknown"}' failed: ${errorMessage}`;
+        this.logger.error(message);
+        errors.push(message);
 
         // Provide additional diagnostic information for common issues
         if (errorMessage.includes("in use")) {
@@ -688,7 +700,7 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
       }
     }
 
-    return removed;
+    return { removed, errors };
   }
 
   public async syncDownloadClients(
@@ -705,7 +717,7 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
 
     if (configClients.length === 0 && !config.download_clients?.delete_unmanaged?.enabled) {
       this.logger.info("No download clients configured and delete_unmanaged not enabled, skipping");
-      return { added: 0, updated: 0, removed: 0, failed: 0, diffEntries: [] };
+      return { added: 0, updated: 0, removed: 0, failed: 0, errors: [], diffEntries: [] };
     }
 
     // Get schema and server clients
@@ -752,24 +764,23 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
         updated: diff.update.length,
         removed: unmanagedToDelete.length,
         failed: skipped,
+        errors: [],
         diffEntries: downloadClientDiffToDiffEntries(diff, unmanagedToDelete),
       };
     }
 
-    const [created, updatedItems] = await Promise.all([
+    const [{ created, errors: createErrors }, { updated: updatedItems, errors: updateErrors }] = await Promise.all([
       this.createClients(diff.create, serverCache),
       this.updateClients(diff.update, serverCache, updatePassword),
     ]);
 
-    const deletedItems = config.download_clients?.delete_unmanaged?.enabled ? await this.deleteUnmanagedClients(unmanagedToDelete) : [];
+    const { removed: deletedItems, errors: deleteErrors } = await this.deleteUnmanagedClients(unmanagedToDelete);
 
     const added = created.length;
     const updated = updatedItems.length;
     const removed = deletedItems.length;
-    const failedCreates = diff.create.length - added;
-    const failedUpdates = diff.update.length - updated;
-    const failedDeletes = unmanagedToDelete.length - removed;
-    const failed = skipped + failedCreates + failedUpdates + failedDeletes;
+    const errors = [...createErrors, ...updateErrors, ...deleteErrors];
+    const failed = skipped + errors.length;
 
     if (added > 0 || updated > 0 || removed > 0) {
       this.logger.info(`Download client synchronization complete: +${added} ~${updated} -${removed}`);
@@ -785,6 +796,7 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
       updated,
       removed,
       failed,
+      errors,
       diffEntries: downloadClientDiffToDiffEntries(
         { create: created, update: updatedItems, unchanged: diff.unchanged, secretProbe: [], deleted: [] },
         deletedItems,

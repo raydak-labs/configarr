@@ -155,7 +155,9 @@ const syncs = (order: Order) =>
       sync: vi.fn(async () => ({ diffEntries: [] })),
     },
     root: { syncRootFolders: vi.fn(async () => ({ added: 0, removed: 0, updated: 0, diffEntries: [] })) },
-    downloadClients: { syncDownloadClients: vi.fn(async () => ({ added: 0, updated: 0, removed: 0, failed: 0, diffEntries: [] })) },
+    downloadClients: {
+      syncDownloadClients: vi.fn(async () => ({ added: 0, updated: 0, removed: 0, failed: 0, errors: [], diffEntries: [] })),
+    },
   }) as unknown as MediaFeatureSyncs;
 
 beforeEach(() => {
@@ -401,7 +403,7 @@ describe("completeMediaSync", () => {
     syncObjects.downloadClients = {
       syncDownloadClients: vi.fn(async () => {
         order.push("downloadClients");
-        return { added: 0, updated: 0, removed: 0, failed: 0, diffEntries: [] };
+        return { added: 0, updated: 0, removed: 0, failed: 0, errors: [], diffEntries: [] };
       }),
     } as unknown as MediaFeatureSyncs["downloadClients"];
     vi.mocked(syncDownloadClientConfig).mockImplementation(async () => {
@@ -497,6 +499,7 @@ describe("completeMediaSync", () => {
         updated: 0,
         removed: 0,
         failed: 0,
+        errors: [],
         diffEntries: [{ resourceType: "DownloadClient", name: "qbit", action: "create" as const }],
       })),
     } as unknown as MediaFeatureSyncs["downloadClients"];
