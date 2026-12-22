@@ -928,7 +928,9 @@ describe("mergeConfigsAndTemplates", () => {
 
     warnOnBooleanDeleteUnmanaged({ delete_unmanaged_quality_profiles: true, delete_unmanaged_tags: true }, "template");
 
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("Use 'delete_unmanaged_quality_profiles: { enabled: true }' on the instance"));
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("Use 'delete_unmanaged_quality_profiles: { enabled: true }' on the instance"),
+    );
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("Use 'delete_unmanaged_tags: { enabled: true }' instead"));
   });
 
