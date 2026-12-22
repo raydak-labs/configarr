@@ -5,7 +5,7 @@ Install dependencies with `pnpm install --frozen-lockfile`. `mise run check` the
 ## Local setup
 
 1. Optionally start local instances from the [full example](examples/full/README.md): `docker compose -f examples/full/docker-compose.yml up -d sonarr radarr`
-   - Sonarr runs at http://localhost:6500, Radarr at http://localhost:6501. Their API keys are set in the compose file.
+   - Sonarr runs at http://localhost:6500, Radarr at http://localhost:6501. Their API keys are set in the compose file and the ports listen on all interfaces, so run it only on a trusted network.
 2. Create the config files from the templates
    1. `mkdir -p config`
    2. `cp secrets.yml.template config/secrets.yml` and insert your Sonarr API key

@@ -27,7 +27,7 @@ Keeping quality profiles and custom formats current by hand, across several apps
 
 ## Install
 
-Save as `compose.yml`, put `config.yml` and `secrets.yml` in `./config` (start from [the template](config.yml.template) and configure or remove its `radarr` placeholder), then run `docker compose run --rm configarr`.
+Save as `compose.yml`, put `config.yml` and `secrets.yml` in `./config` (start from [the template](config.yml.template) and point the Sonarr `base_url` at an address the container can reach, and configure or remove its `radarr` placeholder), then run `docker compose run --rm configarr`.
 
 ```yaml
 services:
