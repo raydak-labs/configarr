@@ -919,7 +919,9 @@ describe("mergeConfigsAndTemplates", () => {
       "LIDARR",
     );
 
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("'delete_unmanaged_metadata_profiles: true' in the instance is not supported"));
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("'delete_unmanaged_metadata_profiles: true' in the instance is not supported"),
+    );
     expect(result.config.delete_unmanaged_metadata_profiles?.enabled).toBeFalsy();
   });
 

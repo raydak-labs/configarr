@@ -80,7 +80,9 @@ export const warnOnBooleanDeleteUnmanaged = (source: object, from: "instance" | 
     const value = (source as Record<string, unknown>)[key];
     if (typeof value === "boolean") {
       const where = from === "template" && INSTANCE_ONLY_DELETE_KEYS.includes(key) ? " on the instance" : "";
-      logger.warn(`'${key}: ${value}' in the ${from} is not supported and does not enable cleanup. Use '${key}: { enabled: ${value} }'${where} instead.`);
+      logger.warn(
+        `'${key}: ${value}' in the ${from} is not supported and does not enable cleanup. Use '${key}: { enabled: ${value} }'${where} instead.`,
+      );
     }
   }
 };
