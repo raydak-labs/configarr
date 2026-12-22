@@ -906,6 +906,23 @@ describe("mergeConfigsAndTemplates", () => {
     expect(result.config.delete_unmanaged_tags).toEqual({ enabled: true, ignore: ["keep-me"] });
   });
 
+  test("warns that a boolean delete_unmanaged_* deletes nothing", async () => {
+    vi.spyOn(reclarrImporter, "loadRecyclarrTemplates").mockReturnValue(new Map());
+    vi.spyOn(localImporter, "loadLocalRecyclarrTemplate").mockReturnValue(new Map());
+    vi.spyOn(trashGuide, "loadQPFromTrash").mockReturnValue(Promise.resolve(new Map()));
+    vi.spyOn(trashGuide, "loadTrashCustomFormatGroups").mockReturnValue(Promise.resolve(new Map()));
+    const warn = vi.spyOn(logger, "warn");
+
+    const result = await mergeConfigsAndTemplates(
+      {},
+      { api_key: "test", base_url: "http://lidarr:8686", delete_unmanaged_metadata_profiles: true } as unknown as InputConfigArrInstance,
+      "LIDARR",
+    );
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("'delete_unmanaged_metadata_profiles: true' has no effect"));
+    expect(result.config.delete_unmanaged_metadata_profiles?.enabled).toBeFalsy();
+  });
+
   test("merges template tag settings, with the instance taking the lead", async () => {
     // Mirrors delete_unmanaged_metadata_profiles: a template may set the block, the instance runs
     // last so its `enabled` wins, and the ignore lists union rather than replace.

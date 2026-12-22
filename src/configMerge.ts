@@ -1,5 +1,10 @@
 import { validateConfig } from "./config";
-import { expandAndAppendCustomFormatGroups, filterConfigarrReleaseProfiles, includeTemplateOrderDefault } from "./configTemplates";
+import {
+  expandAndAppendCustomFormatGroups,
+  filterConfigarrReleaseProfiles,
+  includeTemplateOrderDefault,
+  warnOnBooleanDeleteUnmanaged,
+} from "./configTemplates";
 import { loadLocalRecyclarrTemplate } from "./local-importer";
 import { logger } from "./logger";
 import type { MediaNamingMapper } from "./mediaManagement/mediaManagement";
@@ -282,6 +287,7 @@ export const mergeConfigsAndTemplates = async (
   const cfGroupOptions: TransformTrashCFGroupsOptions = {
     silenceRequiredCfGroupExclusionWarnings: globalConfig.silenceRequiredCfGroupExclusionWarnings === true,
   };
+  warnOnBooleanDeleteUnmanaged(instanceConfig);
   if (instanceConfig.include) {
     await includeTemplateOrderDefault(
       instanceConfig.include,

@@ -61,6 +61,26 @@ export function filterConfigarrReleaseProfiles(
   return ours;
 }
 
+const DELETE_UNMANAGED_KEYS = [
+  "delete_unmanaged_custom_formats",
+  "delete_unmanaged_quality_profiles",
+  "delete_unmanaged_metadata_profiles",
+  "delete_unmanaged_tags",
+] as const;
+
+/**
+ * Lenient validation passes `delete_unmanaged_*: true` through, where it deletes nothing. Only warn:
+ * starting to delete would remove data for configs that have run like this without deletions.
+ */
+export const warnOnBooleanDeleteUnmanaged = (source: object) => {
+  for (const key of DELETE_UNMANAGED_KEYS) {
+    const value = (source as Record<string, unknown>)[key];
+    if (typeof value === "boolean") {
+      logger.warn(`'${key}: ${value}' has no effect, nothing is deleted. Use '${key}: { enabled: ${value} }' instead.`);
+    }
+  }
+};
+
 /** Merge one Recyclarr-shaped template into accumulated config. */
 const includeRecyclarrTemplate = (
   template: MappedTemplates,
@@ -74,6 +94,7 @@ const includeRecyclarrTemplate = (
     cfGroupOptions?: TransformTrashCFGroupsOptions;
   },
 ) => {
+  warnOnBooleanDeleteUnmanaged(template);
   if (template.custom_format_groups) {
     expandAndAppendCustomFormatGroups(template.custom_format_groups, trashCFGroupMapping, mergedTemplates, cfGroupOptions);
   }
