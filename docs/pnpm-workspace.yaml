@@ -2,3 +2,8 @@ strictDepBuilds: false
 allowBuilds:
   core-js: true
   esbuild: true
+# Docusaurus 3.10 still depends on releases with critical advisories (GHSA-5gmw-xhrv-c9v3,
+# GHSA-85c8-ppgw-ccpr, GHSA-v36f-rjg3-3v46). Drop each override once upstream allows the fix.
+overrides:
+  tinypool: ^2.1.2
+  websocket-driver: ^0.8.3
