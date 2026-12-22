@@ -26,6 +26,7 @@ import {
   cleanupMediaE2e,
   cleanupMetadataProfilesE2e,
   defaultDelayProfile,
+  expectRejectedDownloadClientUpdateFailsRun,
   findNamed,
   LEGACY_DELAY_PROFILE,
   type MediaBaseline,
@@ -346,6 +347,10 @@ describe("lidarr (live)", () => {
       { name: "Torrent", protocol: "TorrentDownloadProtocol", allowed: true, delay: 0 },
     ]);
     expect(def?.bypassIfAboveCustomFormatScore).toBe(true);
+  });
+
+  test("a rejected download client update fails the run", async () => {
+    await expectRejectedDownloadClientUpdateFailsRun("LIDARR", client, (download_clients) => mediaConfig("LIDARR", { download_clients }));
   });
 
   test("download clients, their config and remote paths", async () => {

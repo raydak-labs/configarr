@@ -684,6 +684,39 @@ export function blackholeFromSchema(schema: SchemaClient[]): { type: string; fie
   return { type: picked.implementation, fields };
 }
 
+/**
+ * An enabled qBittorrent on a dead port makes the *arr's own connection test reject the update with HTTP 400.
+ * `configFor` wraps the `download_clients` block in the app's config.
+ */
+export async function expectRejectedDownloadClientUpdateFailsRun(
+  kind: ArrType,
+  client: { getDownloadClients(): Promise<Array<{ name?: string | null; enable?: boolean }>> },
+  configFor: (downloadClients: Record<string, unknown>) => Record<string, unknown>,
+): Promise<void> {
+  const name = "e2e-rejected-qbit";
+  const yaml = (enable: boolean) => configFor({ data: [{ name, type: "QBittorrent", enable, fields: { host: "127.0.0.1", port: 9 } }] });
+  const isEnabled = async () => findNamed(await client.getDownloadClients(), name)?.enable;
+
+  // Disabled clients are saved without a connection test.
+  const created = await syncConfig(yaml(false));
+  assertPipelineSucceeded(created.result, [kind]);
+  expect(await isEnabled()).toBe(false);
+
+  const rejected = await syncConfig(yaml(true), created.workspace);
+  expect(rejected.result.exitCode, rejected.result.stdout).not.toBe(0);
+  expect(rejected.result.stderr).toContain(`Update download client '${name}' failed`);
+  expect(await isEnabled()).toBe(false);
+
+  // Nothing is written in a dry run, so the still-pending change is reported without failing.
+  const dryRun = await syncConfig(yaml(true), created.workspace, { dryRun: true });
+  assertPipelineSucceeded(dryRun.result, [kind]);
+  expect(dryRun.result.stdout).toContain(name);
+
+  const second = await syncConfig(yaml(false), created.workspace);
+  assertPipelineSucceeded(second.result, [kind]);
+  assertDiffUpToDate(second.result, [kind]);
+}
+
 export type MediaBaseline = {
   ui: unknown;
   mm: unknown;

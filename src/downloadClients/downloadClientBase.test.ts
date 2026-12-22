@@ -82,6 +82,8 @@ describe("BaseDownloadClientSync – sync accounting", () => {
     ]),
     getDownloadClients: vi.fn(async () => []),
     createDownloadClient: vi.fn(async (client) => client),
+    updateDownloadClient: vi.fn(async (_id, client) => client),
+    deleteDownloadClient: vi.fn(async () => undefined),
     getTags: vi.fn(async () => []),
     createTag: vi.fn(),
     deleteTag: vi.fn(),
@@ -116,6 +118,47 @@ describe("BaseDownloadClientSync – sync accounting", () => {
     );
 
     expect(result).toMatchObject({ added: 0, updated: 0, removed: 0, failed: 1 });
+    // Config mistakes only warn unless CONFIGARR_ENFORCE_CONFIG_VALIDATION is set, so they must not fail the instance.
+    expect(result.errors).toEqual([]);
+  });
+
+  test("returns one error per rejected create, update and delete", async () => {
+    const serverClient = (id: number, name: string) => ({
+      id,
+      name,
+      implementation: "TorrentBlackhole",
+      enable: true,
+      priority: 1,
+      fields: [{ name: "watchFolder", value: "/old" }],
+      tags: [],
+    });
+    api.getDownloadClients.mockResolvedValue([serverClient(1, "changed"), serverClient(2, "orphan")] as never);
+    api.createDownloadClient.mockRejectedValueOnce(new Error("HTTP 400 create"));
+    api.updateDownloadClient.mockRejectedValueOnce(new Error("HTTP 400 update"));
+    api.deleteDownloadClient.mockRejectedValueOnce(new Error("HTTP 500 delete"));
+
+    const sync = new SyncingMock();
+    vi.spyOn(sync, "isDownloadClientEqual").mockReturnValue({ equal: false, changes: [] });
+
+    const result = await sync.syncDownloadClients(
+      {
+        download_clients: {
+          data: [
+            { name: "new", type: "TorrentBlackhole", fields: { watchFolder: "/data" } },
+            { name: "changed", type: "TorrentBlackhole", fields: { watchFolder: "/data" } },
+          ],
+          delete_unmanaged: { enabled: true },
+        },
+      },
+      cache(),
+    );
+
+    expect(result).toMatchObject({ added: 0, updated: 0, removed: 0, failed: 3, diffEntries: [] });
+    expect(result.errors).toEqual([
+      "Create download client 'new' failed: HTTP 400 create",
+      "Update download client 'changed' failed: HTTP 400 update",
+      "Delete download client 'orphan' failed: HTTP 500 delete",
+    ]);
   });
 
   test("reports no failures for a valid config", async () => {

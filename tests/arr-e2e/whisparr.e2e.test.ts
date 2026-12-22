@@ -26,6 +26,7 @@ import {
   cfReleaseTitleValue,
   cleanupMediaE2e,
   defaultDelayProfile,
+  expectRejectedDownloadClientUpdateFailsRun,
   findNamed,
   type MediaBaseline,
   nonE2eNames,
@@ -380,6 +381,12 @@ describe("whisparr (live)", () => {
       bypassIfHighestQuality: true,
       preferredProtocol: "usenet",
     });
+  });
+
+  test("a rejected download client update fails the run", async () => {
+    await expectRejectedDownloadClientUpdateFailsRun("WHISPARR", client, (download_clients) =>
+      mediaConfig("WHISPARR", { download_clients }),
+    );
   });
 
   test("download clients, their config and remote paths", async () => {

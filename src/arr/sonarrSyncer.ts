@@ -1,7 +1,7 @@
 import { DownloadProtocol } from "../__generated__/sonarr/data-contracts";
 import { getClient } from "../clients/client";
 import { StandardDelayProfileSync } from "../delayProfiles/delayProfileBase";
-import type { InstanceDiffReport } from "../diffReport/diffReport.types";
+import type { InstanceRunResult } from "../diffReport/diffReport.types";
 import { SonarrDownloadClientSync } from "../downloadClients/downloadClientSonarr";
 import { getEnvs } from "../env";
 import { SonarrHostConfigSync } from "../hostConfig/hostConfigSonarr";
@@ -18,7 +18,7 @@ import { createTrashOps } from "./trashOps";
 const ARR = "SONARR" as const;
 
 export class SonarrSyncer {
-  async run(globalConfig: InputConfigSchema, instance: InputConfigArrInstance, instanceName: string): Promise<InstanceDiffReport> {
+  async run(globalConfig: InputConfigSchema, instance: InputConfigArrInstance, instanceName: string): Promise<InstanceRunResult> {
     const client = getClient(ARR);
     const qualityProfiles = new QualityProfileSonarrSync(client);
     const ctx = await runMediaSyncToQualityProfiles({

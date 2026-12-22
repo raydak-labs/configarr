@@ -1,7 +1,7 @@
 import { DownloadProtocol, type HostConfigResource } from "../__generated__/readarr/data-contracts";
 import { getClient } from "../clients/client";
 import { StandardDelayProfileSync } from "../delayProfiles/delayProfileBase";
-import type { InstanceDiffReport } from "../diffReport/diffReport.types";
+import type { InstanceRunResult } from "../diffReport/diffReport.types";
 import { ReadarrDownloadClientSync } from "../downloadClients/downloadClientReadarr";
 import { BackupHostConfigSync } from "../hostConfig/hostConfigSync";
 import { MediaManagementSync } from "../mediaManagement/mediaManagement";
@@ -16,7 +16,7 @@ import { completeMediaSync, runMediaSyncToQualityProfiles } from "./mediaPipelin
 const ARR = "READARR" as const;
 
 export class ReadarrSyncer {
-  async run(globalConfig: InputConfigSchema, instance: InputConfigArrInstance, instanceName: string): Promise<InstanceDiffReport> {
+  async run(globalConfig: InputConfigSchema, instance: InputConfigArrInstance, instanceName: string): Promise<InstanceRunResult> {
     const client = getClient(ARR);
     const ctx = await runMediaSyncToQualityProfiles({
       arrType: ARR,

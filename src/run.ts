@@ -20,9 +20,6 @@ import type { ArrType } from "./types/common.types";
 import type { InputConfigArrInstance } from "./types/config.types";
 import { ConfigValidationError } from "./validation";
 
-/** Syncers that only throw have no value errors to report. */
-const withoutErrors = async (report: Promise<InstanceDiffReport>): Promise<InstanceRunResult> => ({ report: await report, errors: [] });
-
 /** Write the reports to CONFIGARR_DIFF_OUTPUT_FILE when it is set. A failed write is only logged. */
 const writeDiffOutputFile = (reports: InstanceDiffReport[]) => {
   const diffOutputFile = getEnvs().CONFIGARR_DIFF_OUTPUT_FILE;
@@ -169,25 +166,25 @@ export const run = async () => {
   }
 
   await runEnabled("SONARR", globalConfig.sonarrEnabled, globalConfig.sonarr, (instance, name) =>
-    withoutErrors(new SonarrSyncer().run(globalConfig, instance, name)),
+    new SonarrSyncer().run(globalConfig, instance, name),
   );
   await runEnabled("RADARR", globalConfig.radarrEnabled, globalConfig.radarr, (instance, name) =>
-    withoutErrors(new RadarrSyncer().run(globalConfig, instance, name)),
+    new RadarrSyncer().run(globalConfig, instance, name),
   );
   await runEnabled("WHISPARR", globalConfig.whisparrEnabled, globalConfig.whisparr, (instance, name) =>
-    withoutErrors(new WhisparrSyncer().run(globalConfig, instance, name)),
+    new WhisparrSyncer().run(globalConfig, instance, name),
   );
   await runEnabled("READARR", globalConfig.readarrEnabled, globalConfig.readarr, (instance, name) =>
-    withoutErrors(new ReadarrSyncer().run(globalConfig, instance, name)),
+    new ReadarrSyncer().run(globalConfig, instance, name),
   );
   await runEnabled("CHAPTARR", globalConfig.chaptarrEnabled, globalConfig.chaptarr, (instance, name) =>
-    withoutErrors(new ChaptarrSyncer().run(globalConfig, instance, name)),
+    new ChaptarrSyncer().run(globalConfig, instance, name),
   );
   await runEnabled("LIDARR", globalConfig.lidarrEnabled, globalConfig.lidarr, (instance, name) =>
-    withoutErrors(new LidarrSyncer().run(globalConfig, instance, name)),
+    new LidarrSyncer().run(globalConfig, instance, name),
   );
   await runEnabled("PROWLARR", globalConfig.prowlarrEnabled, globalConfig.prowlarr, (instance, name) =>
-    withoutErrors(new ProwlarrSyncer().run(instance, name)),
+    new ProwlarrSyncer().run(instance, name),
   );
   await runEnabled("SEERR", globalConfig.seerrEnabled, globalConfig.seerr, (instance, name) => new SeerrSyncer().run(instance, name));
 
