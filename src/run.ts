@@ -23,22 +23,36 @@ import { ConfigValidationError } from "./validation";
 /** Syncers that only throw have no value errors to report. */
 const withoutErrors = async (report: Promise<InstanceDiffReport>): Promise<InstanceRunResult> => ({ report: await report, errors: [] });
 
-/** Run each enabled instance and tally results, honoring STOP_ON_ERROR. */
+/** Write the reports to CONFIGARR_DIFF_OUTPUT_FILE when it is set. A failed write is only logged. */
+const writeDiffOutputFile = (reports: InstanceDiffReport[]) => {
+  const diffOutputFile = getEnvs().CONFIGARR_DIFF_OUTPUT_FILE;
+  if (diffOutputFile) {
+    try {
+      writeJsonDiffReport(diffOutputFile, reports, getEnvs().DRY_RUN);
+      logger.info(`Diff report written to ${diffOutputFile}`);
+    } catch (err: unknown) {
+      const errorMessage = err instanceof Error ? err.message : String(err);
+      logger.error(`Failed to write diff report to ${diffOutputFile}: ${errorMessage}`);
+    }
+  }
+};
+
+/** Run each enabled instance and tally results, honoring STOP_ON_ERROR. Reports go into `reports` so they survive a stop. */
 const runInstances = async <TInstance extends { base_url: string; api_key: string; enabled?: boolean }>(
   arrType: ArrType,
   entries: Record<string, TInstance> | undefined,
   runInstance: (instance: TInstance, instanceName: string) => Promise<InstanceRunResult>,
+  reports: InstanceDiffReport[],
 ) => {
   const status = {
     success: 0,
     failure: 0,
     skipped: 0,
   };
-  const reports: InstanceDiffReport[] = [];
 
   if (!entries || typeof entries !== "object" || Object.keys(entries).length === 0) {
     logHeading(`No ${arrType} instances defined.`);
-    return { status, reports };
+    return status;
   }
 
   logHeading(`Processing ${arrType} ...`);
@@ -90,7 +104,7 @@ const runInstances = async <TInstance extends { base_url: string; api_key: strin
     logBlankLine();
   }
 
-  return { status, reports };
+  return status;
 };
 
 export const run = async () => {
@@ -123,9 +137,14 @@ export const run = async () => {
     runInstance: (instance: TInstance, instanceName: string) => Promise<InstanceRunResult>,
   ) => {
     if (enabled == null || enabled) {
-      const result = await runInstances(arrType, entries, runInstance);
-      totalStatus.push(`${arrType}: (${result.status.success}/${result.status.failure}/${result.status.skipped})`);
-      allReports.push(...result.reports);
+      try {
+        const status = await runInstances(arrType, entries, runInstance, allReports);
+        totalStatus.push(`${arrType}: (${status.success}/${status.failure}/${status.skipped})`);
+      } catch (err: unknown) {
+        // Changes made before the stop are already applied, so the file must still list them.
+        writeDiffOutputFile(allReports);
+        throw err;
+      }
     } else {
       logger.debug(`${arrType} disabled in config`);
       disabledArrs.push(arrType);
@@ -178,16 +197,7 @@ export const run = async () => {
   }
   logger.info(`Execution Summary (success/failure/skipped) instances: ${totalStatus.join(" - ")}`);
 
-  const diffOutputFile = getEnvs().CONFIGARR_DIFF_OUTPUT_FILE;
-  if (diffOutputFile) {
-    try {
-      writeJsonDiffReport(diffOutputFile, allReports, getEnvs().DRY_RUN);
-      logger.info(`Diff report written to ${diffOutputFile}`);
-    } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : String(err);
-      logger.error(`Failed to write diff report to ${diffOutputFile}: ${errorMessage}`);
-    }
-  }
+  writeDiffOutputFile(allReports);
 
   if (Telemetry.isEnabled()) {
     await getTelemetryInstance().finalizeTracking();

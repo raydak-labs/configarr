@@ -76,7 +76,7 @@ QualityProfiles (1 create, 1 update)
 
 ### JSON output
 
-Set `CONFIGARR_DIFF_OUTPUT_FILE` to a file path to additionally write the full run's diff report (every instance, across every \*arr type) as a single JSON document once the run completes - useful for scripting or feeding into other tooling. Console output is unaffected either way; JSON is additive.
+Set `CONFIGARR_DIFF_OUTPUT_FILE` to a file path to additionally write the full run's diff report (every instance, across every \*arr type) as a single JSON document once the run completes. If the run stops early (for example with `STOP_ON_ERROR=true`), the file lists the instances reported up to that point - useful for scripting or feeding into other tooling. Console output is unaffected either way; JSON is additive.
 
 ```bash
 CONFIGARR_DIFF_OUTPUT_FILE=/app/config/diff-report.json DRY_RUN=true configarr
