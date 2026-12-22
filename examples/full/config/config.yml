@@ -794,7 +794,7 @@ lidarr:
           local_path: "/downloads/2"
 
 # (experimental) since v1.31.0 - Prowlarr: tags, applications, indexers, indexer proxies, download clients
-# check https://configarr.rayak.de/docs/configuration/experimental-support#prowlarr-v1
+# check https://configarr.de/docs/configuration/experimental-support#prowlarr-v1
 prowlarr:
   instance1:
     base_url: http://prowlarr:9696

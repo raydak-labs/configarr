@@ -141,21 +141,7 @@ When you change `trashGuideUrl` or `recyclarrConfigUrl` in your config:
 - If the revision doesn't exist in the new repository, a clear error message is provided
 - **No manual cache deletion is required** - changes take effect on the next run
 
-**Example Scenario:**
-
-1. Start with default TRaSH-Guides repository
-2. Change `trashGuideUrl` to a custom fork in your config
-3. Run Configarr - it automatically detects the URL change, deletes the old cache, and clones from the new repository
-4. Done! No manual intervention needed.
-
-**Error Handling:**
-
-If something goes wrong during repository updates:
-
-- Clear error messages are logged explaining what failed
-- The revision may not exist in the new repository
-- The new URL may not be accessible
-- Check the logs for guidance on how to resolve the issue
+If an update fails (revision missing in the new repository, URL not reachable), check the logs.
 
 ## Configuration Files Reference
 
@@ -448,8 +434,8 @@ quality_definition:
   It applies to `type`-based and `include`-based loading; it has no effect on manual `qualities`.
 - `preferred_ratio` on `include` items applies only to that specific include.
 - Merge order: TRaSH/Recyclarr templates → local templates → config file (`quality_definition.qualities` last).
-- Only supported for Radarr and Sonarr. Not available for Lidarr, Readarr, Chaptarr, Whisparr.
-- Available since `v1.9.0`. Include-based QD detection available since `v1.x.0` (TBD).
+- `type` and include-based loading work only for Radarr and Sonarr. Manual `qualities` work on every media \*arr.
+- Available since `v1.9.0`. Include-based QD detection available since `v1.25.0`.
 
 ## Media Naming
 
@@ -534,8 +520,8 @@ sonarr:
           until_score: 1000 # Upgrade until score
           min_format_score: 5 # Minimum increment for upgrade
         min_format_score: 0 # Minimum custom format needed to download
-        quality_sort: top # enable to allow updates
-        qualities: # qualtities enabled in the profile. Can be groups.
+        quality_sort: top # where qualities missing on the server are placed: top or bottom
+        qualities: # qualities enabled in the profile. Can be groups.
           - name: Remux-2160p
           - name: WEB 2160p # This a group
             qualities:

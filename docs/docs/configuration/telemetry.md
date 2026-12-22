@@ -17,10 +17,6 @@ Configarr includes an **optional, anonymous telemetry system** that helps us und
 
 ## What Data Is Collected?
 
-<Admonition type="info" title="Help Improve Configarr">
-  If you're enjoying Configarr and want to help make it even better, please consider enabling telemetry. Your participation helps ensure the project continues to evolve in ways that benefit the community! 🙏
-</Admonition>
-
 When enabled, Configarr collects **anonymous, aggregated usage statistics** that include:
 
 ### Feature Usage
@@ -50,15 +46,6 @@ When enabled, Configarr collects **anonymous, aggregated usage statistics** that
   - **No sensitive data**: passwords, secrets, or any configuration values
   - **No usage patterns**: when you run Configarr or how often
 </Admonition>
-
-## Why Telemetry?
-
-Telemetry helps us:
-
-1. **Prioritize development** - Understand which features are most valuable to users
-2. **Identify issues** - Detect problems with specific configurations or features
-3. **Guide decisions** - Make informed choices about new features and improvements
-4. **Improve stability** - Focus testing and bug fixes on commonly used features
 
 ## How to Enable Telemetry
 
@@ -112,12 +99,4 @@ Telemetry is **disabled by default**. If you have it enabled and want to disable
 - Set `telemetry: false`, or
 - Remove/unset the `TELEMETRY_ENABLED` environment variable
 
-## Questions?
-
-If you have questions about telemetry or privacy:
-
-- Check our [FAQ](../faq.md) for common questions
-- Review the [source code](https://github.com/raydak-labs/configarr/tree/main/src/telemetry.ts) to see exactly what data is collected
-- Open an issue on [GitHub](https://github.com/raydak-labs/configarr/issues) if you have concerns
-
----
+The [source code](https://github.com/raydak-labs/configarr/blob/main/src/telemetry.ts) shows exactly what is collected.
