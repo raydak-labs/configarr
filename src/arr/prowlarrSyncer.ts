@@ -2,7 +2,7 @@ import type { HostConfigResource } from "../__generated__/prowlarr/data-contract
 import { ServerCache } from "../cache";
 import { getClient } from "../clients/client";
 import { DiffCollector } from "../diffReport/diffCollector";
-import type { InstanceDiffReport } from "../diffReport/diffReport.types";
+import type { InstanceRunResult } from "../diffReport/diffReport.types";
 import { ProwlarrDownloadClientSync } from "../downloadClients/downloadClientProwlarr";
 import { BackupHostConfigSync } from "../hostConfig/hostConfigSync";
 import { logger } from "../logger";
@@ -15,15 +15,16 @@ import { ConfigValidationError } from "../validation";
 export class ProwlarrSyncer {
   /**
    * Run synchronization for a Prowlarr instance across providers, download clients, notifications, and tags.
-   * Returns the accumulated instance diff report, or throws a ConfigValidationError if configuration is invalid.
+   * Returns the accumulated diff report and any download client failures, or throws a ConfigValidationError if configuration is invalid.
    */
-  async run(instance: InputConfigProwlarrInstance, instanceName: string): Promise<InstanceDiffReport> {
+  async run(instance: InputConfigProwlarrInstance, instanceName: string): Promise<InstanceRunResult> {
     if (instance.indexer_config !== undefined) {
       throw new ConfigValidationError("indexer_config is not supported on Prowlarr");
     }
 
     const client = getClient("PROWLARR");
     const diffCollector = new DiffCollector();
+    const errors: string[] = [];
 
     const system = await client.getSystemStatus();
     logger.info(`System status: ${JSON.stringify(system)}`);
@@ -64,6 +65,7 @@ export class ProwlarrSyncer {
         );
         diffCollector.add(downloadClientsResult.diffEntries);
         downloadClientsFailed = downloadClientsResult.failed > 0;
+        errors.push(...downloadClientsResult.errors);
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         logger.error(`Failed to sync download clients: ${message}`);
@@ -71,6 +73,7 @@ export class ProwlarrSyncer {
           throw err;
         }
         downloadClientsFailed = true;
+        errors.push(`Failed to sync download clients: ${message}`);
       }
     }
 
@@ -105,6 +108,6 @@ export class ProwlarrSyncer {
       }
     }
 
-    return { arrType: "PROWLARR", instanceName, entries: diffCollector.getEntries() };
+    return { report: { arrType: "PROWLARR", instanceName, entries: diffCollector.getEntries() }, errors };
   }
 }

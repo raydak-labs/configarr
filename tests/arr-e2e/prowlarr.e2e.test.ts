@@ -8,6 +8,7 @@ import {
   blackholeFromSchema,
   cleanupProwlarrE2e,
   createProwlarrClient,
+  expectRejectedDownloadClientUpdateFailsRun,
   findNamed,
   nonE2eNames,
   syncConfig,
@@ -252,6 +253,13 @@ describe("prowlarr (live)", () => {
     expect(findNamed(await client.getAppProfiles(), "e2e-sync")).toBeUndefined();
     expect(findNamed(await client.getAppProfiles(), "Standard")).toBeTruthy();
   }, 600_000);
+
+  test("a rejected download client update fails the run", async () => {
+    await expectRejectedDownloadClientUpdateFailsRun("PROWLARR", createProwlarrClient(), (download_clients) => ({
+      telemetry: false,
+      prowlarr: { e2e: { ...prowlarrConnection(), download_clients } },
+    }));
+  });
 
   test("update_password_on_test_fail writes a Deluge password with other changes and tests it alone", async () => {
     const { base_url: baseUrl, api_key: apiKey } = prowlarrConnection();

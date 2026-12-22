@@ -74,7 +74,7 @@ const makeSyncs = (): MediaFeatureSyncs =>
     },
     root: { syncRootFolders: vi.fn(async () => emptySyncResult) },
     downloadClients: {
-      syncDownloadClients: vi.fn(async () => ({ added: 0, updated: 0, removed: 0, failed: 0, diffEntries: [] })),
+      syncDownloadClients: vi.fn(async () => ({ added: 0, updated: 0, removed: 0, failed: 0, errors: [], diffEntries: [] })),
     },
   }) as unknown as MediaFeatureSyncs;
 
@@ -109,7 +109,7 @@ describe("media pipeline instance tags", () => {
     (mergedConfig as { tags?: string[] }).tags = ["existing", "brand-new", "also-new"];
     const client = makeClient();
 
-    const report = await completeMediaSync(await runQualityProfilesPhase(client));
+    const { report } = await completeMediaSync(await runQualityProfilesPhase(client));
 
     expect(client.createTag.mock.calls.map(([tag]) => tag)).toEqual([{ label: "brand-new" }, { label: "also-new" }]);
     expect(report.entries.filter((entry) => entry.resourceType === "Tag")).toEqual<DiffEntry[]>([
@@ -123,7 +123,7 @@ describe("media pipeline instance tags", () => {
     (mergedConfig as { tags?: string[] }).tags = ["dry-only"];
     const client = makeClient();
 
-    const report = await completeMediaSync(await runQualityProfilesPhase(client));
+    const { report } = await completeMediaSync(await runQualityProfilesPhase(client));
 
     expect(client.createTag).not.toHaveBeenCalled();
     expect(report.entries).toContainEqual({ resourceType: "Tag", name: "dry-only", action: "create" });
@@ -169,7 +169,7 @@ describe("completeMediaSync unmanaged tag cleanup", () => {
     }) as never;
     syncs.downloadClients.syncDownloadClients = vi.fn(async () => {
       order.push("downloadClients");
-      return { added: 0, updated: 0, removed: 0, failed: 0, diffEntries: [] };
+      return { added: 0, updated: 0, removed: 0, failed: 0, errors: [], diffEntries: [] };
     }) as never;
 
     const instanceConfig = config({
@@ -194,7 +194,7 @@ describe("completeMediaSync unmanaged tag cleanup", () => {
       if (index >= 0) serverTags.splice(index, 1);
     });
 
-    const report = await completeMediaSync(ctx);
+    const { report } = await completeMediaSync(ctx);
 
     expect(order).toEqual(["root", "releaseProfiles", "downloadClients", "deleteTag"]);
     expect(ctx.client.deleteTag).toHaveBeenCalledTimes(1);
@@ -211,6 +211,7 @@ describe("completeMediaSync unmanaged tag cleanup", () => {
       updated: 0,
       removed: 0,
       failed: 1,
+      errors: [],
       diffEntries: [],
     })) as never;
 
@@ -219,7 +220,7 @@ describe("completeMediaSync unmanaged tag cleanup", () => {
       syncs,
     );
 
-    const report = await completeMediaSync(ctx);
+    const { report } = await completeMediaSync(ctx);
 
     expect(ctx.client.deleteTag).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("download client sync reported failures"));
@@ -258,7 +259,7 @@ describe("completeMediaSync unmanaged tag cleanup", () => {
     // First delete succeeds, second fails.
     (ctx.client.deleteTag as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(undefined).mockRejectedValue(new Error("500 boom"));
 
-    const report = await completeMediaSync(ctx);
+    const { report } = await completeMediaSync(ctx);
 
     // The first deletion really happened, so it must appear in the report.
     expect(report.entries).toContainEqual({ resourceType: "Tag", name: "orphan-a", action: "delete" });
@@ -283,10 +284,12 @@ describe("completeMediaSync unmanaged tag cleanup", () => {
 
     // Every other feature has already been applied at this point, so the diff the user needs
     // to see them must survive a prune failure.
-    const report = await completeMediaSync(ctx);
+    const { report, errors } = await completeMediaSync(ctx);
 
     expect(report.entries).toContainEqual(expect.objectContaining({ resourceType: "RootFolder" }));
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining("Failed to delete unmanaged tags"));
+    // The report survives, but the instance still has to count as failed.
+    expect(errors).toEqual([expect.stringMatching(/^Failed to delete unmanaged tags: .*500 boom/)]);
   });
 
   test("does nothing when delete_unmanaged_tags is not enabled", async () => {

@@ -27,6 +27,7 @@ import {
   cleanupMediaE2e,
   cleanupMetadataProfilesE2e,
   defaultDelayProfile,
+  expectRejectedDownloadClientUpdateFailsRun,
   findNamed,
   type MediaBaseline,
   nonE2eNames,
@@ -362,6 +363,12 @@ describe("chaptarr (live)", () => {
       bypassIfHighestQuality: true,
       preferredProtocol: "usenet",
     });
+  });
+
+  test("a rejected download client update fails the run", async () => {
+    await expectRejectedDownloadClientUpdateFailsRun("CHAPTARR", client, (download_clients) =>
+      mediaConfig("CHAPTARR", { download_clients }),
+    );
   });
 
   test("download clients, their config and remote paths", async () => {

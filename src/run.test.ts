@@ -135,4 +135,26 @@ describe("run", () => {
     await expect(run()).rejects.toThrow("SEERR - main failed: media_server: failed");
     expect(logger.error).toHaveBeenCalledTimes(1);
   });
+
+  describe("a Sonarr download client write that was rejected", () => {
+    beforeEach(() => {
+      config.current = { sonarr: { main: { base_url: "http://sonarr:8989", api_key: "key" } } };
+      sonarrRun.mockResolvedValue({
+        report: { arrType: "SONARR", instanceName: "main", entries: [] },
+        errors: ["Update download client 'qBittorrent' failed: HTTP 400"],
+      });
+    });
+
+    it("counts the instance as failed", async () => {
+      await run();
+
+      expect(logger.info).toHaveBeenCalledWith(expect.stringContaining("SONARR: (0/1/0)"));
+    });
+
+    it("rejects the run when STOP_ON_ERROR is enabled", async () => {
+      envs.STOP_ON_ERROR = true;
+
+      await expect(run()).rejects.toThrow("SONARR - main failed: Update download client 'qBittorrent' failed: HTTP 400");
+    });
+  });
 });

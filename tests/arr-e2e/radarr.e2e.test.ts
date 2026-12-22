@@ -34,6 +34,7 @@ import {
   cleanupMediaE2e,
   cleanupMediaIndexerFixtures,
   defaultDelayProfile,
+  expectRejectedDownloadClientUpdateFailsRun,
   findNamed,
   type MediaBaseline,
   nonE2eLabels,
@@ -909,6 +910,10 @@ describe("radarr (live)", () => {
       bypassIfHighestQuality: true,
       preferredProtocol: "usenet",
     });
+  });
+
+  test("a rejected download client update fails the run", async () => {
+    await expectRejectedDownloadClientUpdateFailsRun("RADARR", client, (download_clients) => mediaConfig("RADARR", { download_clients }));
   });
 
   test("download clients, their config and remote paths", async () => {

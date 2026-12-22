@@ -9,7 +9,7 @@ const deleteUnmanagedInstanceTags = vi.fn(async (..._args: unknown[]) => ({
   removed: 1,
   diffEntries: [{ resourceType: "Tag", name: "t", action: "delete" as const }],
 }));
-const syncDownloadClients = vi.fn(async () => ({ added: 0, updated: 0, removed: 0, failed: 0, diffEntries: [] }));
+const syncDownloadClients = vi.fn(async () => ({ added: 0, updated: 0, removed: 0, failed: 0, errors: [] as string[], diffEntries: [] }));
 const loadServerTags = vi.fn(async () => [{ id: 1, label: "keep" }]);
 const syncNotifications = vi.fn(async () => [{ resourceType: "Notification", name: "n", action: "create" as const }]);
 const validateNotifications = vi.fn(async () => undefined);
@@ -50,11 +50,11 @@ describe("ProwlarrSyncer", () => {
     vi.clearAllMocks();
     syncProviders.mockResolvedValue(providerEntries);
     loadServerTags.mockResolvedValue([{ id: 1, label: "keep" }]);
-    syncDownloadClients.mockResolvedValue({ added: 0, updated: 0, removed: 0, failed: 0, diffEntries: [] });
+    syncDownloadClients.mockResolvedValue({ added: 0, updated: 0, removed: 0, failed: 0, errors: [], diffEntries: [] });
   });
 
   it("deletes unmanaged tags after download clients and reports both", async () => {
-    const report = await new ProwlarrSyncer().run(instance(), "e2e");
+    const { report } = await new ProwlarrSyncer().run(instance(), "e2e");
 
     expect(syncDownloadClients).toHaveBeenCalledTimes(1);
     expect(deleteUnmanagedInstanceTags).toHaveBeenCalledTimes(1);
@@ -74,7 +74,7 @@ describe("ProwlarrSyncer", () => {
   });
 
   it("syncs the backup policy from host_config", async () => {
-    const report = await new ProwlarrSyncer().run(instance({ host_config: { backup_interval: 1 } }), "e2e");
+    const { report } = await new ProwlarrSyncer().run(instance({ host_config: { backup_interval: 1 } }), "e2e");
 
     expect(prowlarrClient.updateHostConfig).toHaveBeenCalledWith(
       "1",
@@ -93,20 +93,29 @@ describe("ProwlarrSyncer", () => {
   });
 
   it("skips tag cleanup when a download client change failed", async () => {
-    syncDownloadClients.mockResolvedValue({ added: 0, updated: 0, removed: 0, failed: 1, diffEntries: [] });
+    syncDownloadClients.mockResolvedValue({
+      added: 0,
+      updated: 0,
+      removed: 0,
+      failed: 1,
+      errors: ["Update download client 'bh' failed: HTTP 400"],
+      diffEntries: [],
+    });
 
-    const report = await new ProwlarrSyncer().run(instance(), "e2e");
+    const { report, errors } = await new ProwlarrSyncer().run(instance(), "e2e");
 
     expect(deleteUnmanagedInstanceTags).not.toHaveBeenCalled();
     expect(report.entries.map((e) => e.resourceType)).toEqual(["Indexer"]);
+    expect(errors).toEqual(["Update download client 'bh' failed: HTTP 400"]);
   });
 
   it("skips tag cleanup when the download client sync throws", async () => {
     syncDownloadClients.mockRejectedValueOnce(new Error("boom"));
 
-    await new ProwlarrSyncer().run(instance(), "e2e");
+    const { errors } = await new ProwlarrSyncer().run(instance(), "e2e");
 
     expect(deleteUnmanagedInstanceTags).not.toHaveBeenCalled();
+    expect(errors).toEqual(["Failed to sync download clients: boom"]);
   });
 
   it("does not reload tags when delete_unmanaged_tags is off", async () => {
@@ -123,7 +132,7 @@ describe("ProwlarrSyncer", () => {
   });
 
   it("validates and syncs notifications on Prowlarr, passing notification tags to deleteUnmanagedInstanceTags", async () => {
-    const report = await new ProwlarrSyncer().run(
+    const { report } = await new ProwlarrSyncer().run(
       instance({
         notifications: {
           data: [{ name: "prowlarr-hook", type: "Webhook", tags: ["prowlarr-tag"] }],

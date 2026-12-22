@@ -362,7 +362,7 @@ Not supported (out of scope for now): indexer definitions/proxies beyond CRUD, `
 DNS/host config.
 
 Any failure while syncing tags, sync profiles, indexer proxies, indexers, applications (including
-the `sync_indexers` command) or notifications fails that Prowlarr instance and is honoured by `STOP_ON_ERROR`.
+the `sync_indexers` command), download clients or notifications fails that Prowlarr instance and is honoured by `STOP_ON_ERROR`.
 
 Enable/disable all Prowlarr instances with the top-level `prowlarrEnabled` flag (defaults to enabled).
 

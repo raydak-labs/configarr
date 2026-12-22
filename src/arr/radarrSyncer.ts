@@ -1,7 +1,7 @@
 import { DownloadProtocol } from "../__generated__/radarr/data-contracts";
 import { getClient } from "../clients/client";
 import { StandardDelayProfileSync } from "../delayProfiles/delayProfileBase";
-import type { InstanceDiffReport } from "../diffReport/diffReport.types";
+import type { InstanceRunResult } from "../diffReport/diffReport.types";
 import { RadarrDownloadClientSync } from "../downloadClients/downloadClientRadarr";
 import { RadarrHostConfigSync } from "../hostConfig/hostConfigRadarr";
 import { RadarrImportListSync } from "../importLists/importListRadarr";
@@ -17,7 +17,7 @@ import { createTrashOps } from "./trashOps";
 const ARR = "RADARR" as const;
 
 export class RadarrSyncer {
-  async run(globalConfig: InputConfigSchema, instance: InputConfigArrInstance, instanceName: string): Promise<InstanceDiffReport> {
+  async run(globalConfig: InputConfigSchema, instance: InputConfigArrInstance, instanceName: string): Promise<InstanceRunResult> {
     const client = getClient(ARR);
     const ctx = await runMediaSyncToQualityProfiles({
       arrType: ARR,
