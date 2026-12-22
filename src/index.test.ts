@@ -30,7 +30,7 @@ describe("CLI entrypoint", () => {
 
     await vi.waitFor(() => expect(process.exitCode).toBe(1));
     expect(logger.fatal).toHaveBeenCalledOnce();
-    expect(logger.fatal).toHaveBeenCalledWith(expect.stringContaining("SONARR - main failed"));
+    expect(logger.fatal).toHaveBeenCalledWith({}, expect.stringContaining("SONARR - main failed"));
   });
 
   it("adds the error object when LOG_STACKTRACE is enabled", async () => {
@@ -41,7 +41,7 @@ describe("CLI entrypoint", () => {
     await import("./index");
 
     await vi.waitFor(() => expect(process.exitCode).toBe(1));
-    expect(logger.fatal).toHaveBeenLastCalledWith(error);
+    expect(logger.fatal).toHaveBeenCalledExactlyOnceWith({ err: error }, expect.stringContaining("boom"));
   });
 
   it("leaves the exit code alone when the run succeeds", async () => {
