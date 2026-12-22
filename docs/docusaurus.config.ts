@@ -3,22 +3,16 @@ import type { Config } from "@docusaurus/types";
 import { default as lunrSearch } from "docusaurus-lunr-search";
 import { themes as prismThemes } from "prism-react-renderer";
 
-// This runs in Node.js - Don't use client-side code here (browser APIs, JSX...)
 const config: Config = {
   title: "Configarr",
   tagline: "Simplified configuration management for your Arr applications like Sonarr, Radarr and more.",
   favicon: "img/favicon.ico",
 
-  // Set the production url of your site here
   url: "https://configarr.de",
-  // Set the /<baseUrl>/ pathname under which your site is served
-  // For GitHub pages deployment, it is often '/<projectName>/'
   baseUrl: "/",
 
-  // GitHub pages deployment config.
-  // If you aren't using GitHub pages, you don't need these.
-  organizationName: "raydak-labs", // Usually your GitHub org/user name.
-  projectName: "configarr", // Usually your repo name.
+  organizationName: "raydak-labs",
+  projectName: "configarr",
 
   onBrokenLinks: "throw",
   markdown: {
@@ -28,9 +22,6 @@ const config: Config = {
     },
   },
   themes: ["@docusaurus/theme-mermaid"],
-  // Even if you don't use internationalization, you can use this field to set
-  // useful metadata like html lang. For example, if your site is Chinese, you
-  // may want to replace "en" with "zh-Hans".
   i18n: {
     defaultLocale: "en",
     locales: ["en"],
@@ -42,8 +33,6 @@ const config: Config = {
       {
         docs: {
           sidebarPath: "./sidebars.ts",
-          // Please change this to your repo.
-          // Remove this to remove the "edit this page" links.
           editUrl: "https://github.com/raydak-labs/configarr/tree/main/docs/",
         },
         blog: {
@@ -52,10 +41,7 @@ const config: Config = {
             type: ["rss", "atom"],
             xslt: true,
           },
-          // Please change this to your repo.
-          // Remove this to remove the "edit this page" links.
           editUrl: "https://github.com/raydak-labs/configarr/tree/main/docs/",
-          // Useful options to enforce blogging best practices
           onInlineTags: "warn",
           onInlineAuthors: "warn",
           onUntruncatedBlogPosts: "warn",
@@ -84,7 +70,6 @@ const config: Config = {
   ],
 
   themeConfig: {
-    // Replace with your project's social card
     image: "img/docusaurus-social-card.jpg",
     colorMode: {
       defaultMode: "dark",
@@ -115,7 +100,6 @@ const config: Config = {
           position: "left",
           label: "Documentation",
         },
-        // { to: "/blog", label: "Blog", position: "left" },
         {
           href: "https://github.com/raydak-labs/configarr",
           label: "GitHub",
@@ -152,23 +136,11 @@ const config: Config = {
               label: "TRaSH-Guides",
               href: "https://trash-guides.info/",
             },
-            // {
-            //   label: "Discord",
-            //   href: "https://discordapp.com/invite/docusaurus",
-            // },
-            // {
-            //   label: "X",
-            //   href: "https://x.com/docusaurus",
-            // },
           ],
         },
         {
           title: "More",
           items: [
-            // {
-            //   label: "Blog",
-            //   to: "/blog",
-            // },
             {
               label: "GitHub",
               href: "https://github.com/raydak-labs/configarr",

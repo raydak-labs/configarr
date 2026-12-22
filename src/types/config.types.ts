@@ -6,7 +6,6 @@ import { SeerrNotificationsSchema } from "../seerr/notifications.types";
 import { passthroughSchema } from "../seerr/passthrough";
 import { type TrashCF, TrashCFSchema, TrashQualityDefinitionQualitySchema, TrashScoresSchema } from "./trashguide.types";
 
-// ============================================================================
 // Each type below is derived from its Zod schema (type X = z.infer<typeof XSchema>)
 // so the compiler enforces that they can never drift apart - a field missing from
 // a schema becomes a compile error at every place the code reads it, instead of
@@ -18,7 +17,6 @@ import { type TrashCF, TrashCFSchema, TrashQualityDefinitionQualitySchema, Trash
 //     etc.) is the merged/output shape produced by this app's own code (transformConfig,
 //     mergeConfigsAndTemplates) - never parsed from external bytes, so there's nothing
 //     to validate and no schema for it.
-// ============================================================================
 
 export const CustomFormatDefinitionsSchema = z.array(z.union([TrashCFSchema, ConfigarrCFSchema]));
 export type CustomFormatDefinitions = (TrashCF | ConfigarrCF)[];
@@ -135,7 +133,7 @@ export const InputConfigQualityProfileSchema = z.object({
     .optional(),
   // Not a discriminated union on `allowed`: real-world configs (e.g. examples/full)
   // omit `allowed` entirely and rely on its runtime-truthy default of "disabled"
-  // (see quality-profiles.ts). The until_quality-required-when-allowed=true invariant
+  // (see qualityProfileSyncBase.ts). The until_quality-required-when-allowed=true invariant
   // is enforced there too, with a clearer error message than Zod could give here.
   upgrade: z
     .object({
@@ -800,11 +798,9 @@ export const InputConfigSchemaSchema = z.object({
 });
 export type InputConfigSchema = z.infer<typeof InputConfigSchemaSchema>;
 
-// ============================================================================
 // Derived types - built by this app's own code (transformConfig, mergeConfigsAndTemplates)
 // from the schema-derived types above. Never independently parsed from external input,
 // so there's no schema for these; ordinary TypeScript type composition is enough.
-// ============================================================================
 
 export type ConfigSchema = InputConfigSchema;
 

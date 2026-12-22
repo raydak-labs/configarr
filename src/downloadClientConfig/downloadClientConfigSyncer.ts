@@ -10,9 +10,6 @@ import type { DownloadClientConfigSyncResult } from "./downloadClientConfig.type
 
 type DownloadClientConfigClient = Pick<ArrTypeToClient[MediaArrType], "getDownloadClientConfig" | "updateDownloadClientConfig">;
 
-/**
- * Normalize field names from snake_case (config) to camelCase (server)
- */
 function normalizeConfigFields(configFields: InputConfigDownloadClientConfig): Record<string, any> {
   const normalized: Record<string, any> = {};
 
@@ -26,28 +23,20 @@ function normalizeConfigFields(configFields: InputConfigDownloadClientConfig): R
   return normalized;
 }
 
-/**
- * Filter config fields based on arrType support
- * Returns only fields that are supported by the specific arrType
- */
 function filterFieldsByArrType(fields: Record<string, any>, arrType: MediaArrType): Record<string, any> {
   const filtered: Record<string, any> = {};
 
-  // Common fields for all *arr types
   const commonFields = ["downloadClientWorkingFolders", "enableCompletedDownloadHandling", "autoRedownloadFailed"];
 
-  // Instance-specific fields
   const radarrOnlyFields = ["checkForFinishedDownloadInterval"];
   const nonWhisparrFields = ["autoRedownloadFailedFromInteractiveSearch"];
 
   for (const [key, value] of Object.entries(fields)) {
-    // Include common fields
     if (commonFields.includes(key)) {
       filtered[key] = value;
       continue;
     }
 
-    // Radarr-only field
     if (radarrOnlyFields.includes(key)) {
       if (arrType === "RADARR") {
         filtered[key] = value;
@@ -66,9 +55,6 @@ function filterFieldsByArrType(fields: Record<string, any>, arrType: MediaArrTyp
   return filtered;
 }
 
-/**
- * Sync download client configuration for a specific *arr instance
- */
 export async function syncDownloadClientConfig(
   client: DownloadClientConfigClient,
   arrType: MediaArrType,
@@ -83,18 +69,15 @@ export async function syncDownloadClientConfig(
   }
 
   try {
-    // Fetch current server config
     logger.debug(`Fetching download client config from ${arrType}...`);
     const serverConfig = await client.getDownloadClientConfig();
 
-    // Normalize and filter desired config
     const normalizedConfig = normalizeConfigFields(downloadClientConfig);
     const desiredConfig = filterFieldsByArrType(normalizedConfig, arrType);
 
     logger.debug(`Server config: ${JSON.stringify(serverConfig)}`);
     logger.debug(`Desired config: ${JSON.stringify(desiredConfig)}`);
 
-    // Check if changes are needed
     const { changes, equal } = compareObjectsCarr(serverConfig, desiredConfig);
 
     if (equal) {
@@ -112,7 +95,6 @@ export async function syncDownloadClientConfig(
     // Merge with server config to preserve unmanaged fields
     const mergedConfig = { ...serverConfig, ...desiredConfig };
 
-    // Update the config
     const configId = serverConfig.id?.toString() || "1";
     logger.info(`Updating download client config for ${arrType}...`);
     await client.updateDownloadClientConfig(configId, mergedConfig);

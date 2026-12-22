@@ -2,8 +2,6 @@ import { z } from "zod";
 import type { CFIDToConfigGroup, ImportCF } from "../customFormats/customFormat.types";
 import { type ArrType, ArrTypeConst } from "./common.types";
 
-// --- Schemas ---
-
 export const TrashQualityDefinitionQualitySchema = z.object({
   quality: z.string(),
   title: z.string().optional(),
@@ -24,10 +22,8 @@ const TrashQualityDefinitionReferenceSchema = z
   .record(z.string().min(1), z.string().regex(/^[a-f\d]{32}$/i))
   .refine((references) => Object.keys(references).length === 1, "Expected exactly one quality-definition reference.");
 
-// Keys audited directly against the real, currently-shipped TRaSH-Guides data (both
-// custom-formats' trash_scores and quality-profiles' trash_score_set) - this list had
-// drifted 8 keys behind what TRaSH-Guides actually ships, silently losing the intended
-// score for any CF assigned via one of the missing score-sets (falls back to "default").
+// Must cover every score set TRaSH-Guides ships (custom formats' trash_scores and quality
+// profiles' trash_score_set): a missing key silently falls back to "default".
 export const TrashScoresSchema = z.object({
   default: z.number().optional(),
   "anime-sonarr": z.number().optional(),

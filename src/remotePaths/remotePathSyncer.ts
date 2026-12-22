@@ -12,28 +12,19 @@ type RemotePathClient = Pick<
   "getRemotePathMappings" | "createRemotePathMapping" | "updateRemotePathMapping" | "deleteRemotePathMapping"
 >;
 
-/**
- * Create a composite key for matching remote path mappings
- * Uses host + remote_path combination for uniqueness
- */
 function createCompositeKey(host: string, remotePath: string): string {
   return `${host}||${normalizeRemotePath(remotePath)}`;
 }
 
-/**
- * Calculate the diff between config and server remote path mappings
- */
 function calculateDiff(configs: InputConfigRemotePath[], serverMappings: RemotePathMappingResource[]): RemotePathDiff {
   const configMap = new Map<string, InputConfigRemotePath>();
   const serverMap = new Map<string, RemotePathMappingResource>();
 
-  // Build config map
   for (const config of configs) {
     const key = createCompositeKey(config.host, config.remote_path);
     configMap.set(key, config);
   }
 
-  // Build server map
   for (const mapping of serverMappings) {
     if (mapping.host && mapping.remotePath) {
       const key = createCompositeKey(mapping.host, mapping.remotePath);
@@ -45,7 +36,6 @@ function calculateDiff(configs: InputConfigRemotePath[], serverMappings: RemoteP
   const toUpdate: Array<{ id: number; config: InputConfigRemotePath; server: RemotePathMappingResource }> = [];
   let unchanged = 0;
 
-  // Find items to create or update
   for (const [key, config] of configMap) {
     const serverMapping = serverMap.get(key);
     if (!serverMapping) {
@@ -59,7 +49,6 @@ function calculateDiff(configs: InputConfigRemotePath[], serverMappings: RemoteP
     }
   }
 
-  // Find items to delete
   const toDelete = Array.from(serverMap.entries())
     .filter(([key]) => !configMap.has(key))
     .filter(([, mapping]) => !!mapping.id)
@@ -68,9 +57,6 @@ function calculateDiff(configs: InputConfigRemotePath[], serverMappings: RemoteP
   return { toCreate, toUpdate, toDelete, unchanged };
 }
 
-/**
- * Convert a remote path diff into DiffEntry[] for the per-instance report
- */
 export function remotePathsToDiffEntries(diff: RemotePathDiff): DiffEntry[] {
   const entries: DiffEntry[] = diff.toCreate.map((c) => ({
     resourceType: "RemotePathMapping",
@@ -126,11 +112,9 @@ export async function syncRemotePaths(
   }
 
   try {
-    // Fetch current server mappings
     logger.debug(`Fetching remote path mappings from ${arrType}...`);
     const serverMappings = await client.getRemotePathMappings();
 
-    // Calculate diff
     const diff = calculateDiff(remotePaths, serverMappings);
     const diffEntries = remotePathsToDiffEntries(diff);
 
@@ -138,7 +122,6 @@ export async function syncRemotePaths(
       `Remote path mapping diff for ${arrType}: create=${diff.toCreate.length}, update=${diff.toUpdate.length}, delete=${diff.toDelete.length}, unchanged=${diff.unchanged}`,
     );
 
-    // Check if any changes needed
     if (diff.toCreate.length === 0 && diff.toUpdate.length === 0 && diff.toDelete.length === 0) {
       logger.info(`Remote path mappings for ${arrType} are already up-to-date`);
       return { created: 0, updated: 0, deleted: 0, unchanged: diff.unchanged, arrType, diffEntries };
@@ -146,7 +129,6 @@ export async function syncRemotePaths(
 
     logger.info(`Remote path mapping changes detected for ${arrType}`);
 
-    // Respect dry-run mode
     if (getEnvs().DRY_RUN) {
       logger.info(
         `DryRun: Would create ${diff.toCreate.length}, update ${diff.toUpdate.length}, delete ${diff.toDelete.length} remote path mappings for ${arrType}`,
@@ -161,12 +143,10 @@ export async function syncRemotePaths(
       };
     }
 
-    // Execute operations
     let created = 0;
     let updated = 0;
     let deleted = 0;
 
-    // Create new mappings
     for (const config of diff.toCreate) {
       try {
         await client.createRemotePathMapping({
@@ -177,7 +157,6 @@ export async function syncRemotePaths(
         created++;
         logger.info(`Created remote path mapping: ${config.host} => ${config.remote_path} -> ${config.local_path}`);
       } catch (error) {
-        // Check if the error is because the remotePath already exists
         const errorMsg = error instanceof Error ? error.message : String(error);
         if (errorMsg.includes("RemotePath already configured") || errorMsg.includes("already exists")) {
           // Try to find the existing mapping and update it (match by host AND remotePath)
@@ -212,7 +191,6 @@ export async function syncRemotePaths(
       }
     }
 
-    // Update existing mappings
     for (const { id, config, server } of diff.toUpdate) {
       try {
         // Keep server-only fields (for example Chaptarr's downloadClientId) on a path update.
@@ -231,7 +209,6 @@ export async function syncRemotePaths(
       }
     }
 
-    // Delete removed mappings
     for (const { id } of diff.toDelete) {
       try {
         await client.deleteRemotePathMapping(id.toString());

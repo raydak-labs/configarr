@@ -368,7 +368,6 @@ export const runMediaSyncToQualityProfiles = async <T extends MediaArrType>(
 
   logger.info(`CustomFormats synchronized`);
 
-  // load tags
   const serverTags = await loadServerTags(client);
   serverCache.tags = serverTags;
 
@@ -466,7 +465,6 @@ export const runMediaSyncToQualityProfiles = async <T extends MediaArrType>(
 
   logger.info(`Server objects: QualityProfiles ${serverQP.length}`);
 
-  // calculate diff from server <-> what we want to be there
   const { changedQPs, create, noChanges, changes: qpChanges } = await qpSync.calculateQualityProfilesDiff(mergedCFs, config, serverCache);
 
   collector.add(qualityProfilesToDiffEntries(create, changedQPs, qpChanges));
@@ -532,7 +530,6 @@ export const completeMediaSync = async <T extends MediaArrType>(ctx: MediaSyncCo
     : await syncs.root.syncRootFolders(config.root_folders, serverCache);
   collector.add(rootFolderResult.diffEntries);
 
-  // Handle delay profiles
   if (
     config.delay_profiles == null ||
     (config.delay_profiles.default == null && (config.delay_profiles.additional == null || config.delay_profiles.additional.length === 0))
@@ -585,7 +582,6 @@ export const completeMediaSync = async <T extends MediaArrType>(ctx: MediaSyncCo
     collector.add(releaseProfilesResult.diffEntries);
   }
 
-  // Download Clients
   let downloadClientsFailed = false;
   if (config.download_clients?.data || config.download_clients?.delete_unmanaged?.enabled) {
     try {
@@ -600,7 +596,6 @@ export const completeMediaSync = async <T extends MediaArrType>(ctx: MediaSyncCo
     }
   }
 
-  // Download Client Configuration
   if (config.download_clients?.config) {
     try {
       const downloadClientConfigResult = await syncDownloadClientConfig(client, arrType, config, serverCache);
@@ -612,7 +607,6 @@ export const completeMediaSync = async <T extends MediaArrType>(ctx: MediaSyncCo
     }
   }
 
-  // Sync remote path mappings
   if (
     config.download_clients?.remote_paths !== undefined &&
     (config.download_clients.remote_paths.length > 0 || config.download_clients.delete_unmanaged_remote_paths)

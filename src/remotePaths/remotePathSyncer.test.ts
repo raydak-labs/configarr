@@ -43,9 +43,6 @@ describe("remotePathSyncer", () => {
     });
   });
 
-  // Note: Config validation (empty strings, duplicates) now happens earlier in validateConfig (config.ts)
-  // These tests are removed as validation is no longer part of the syncer's responsibility
-
   it("should return zero counts when no changes needed", async () => {
     const config: any = {
       custom_formats: [],

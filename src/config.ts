@@ -74,7 +74,6 @@ const fileTag = {
   },
 };
 
-// TODO some schema validation. For now only check if something can be imported
 export const getConfig = (): ConfigSchema => {
   if (config) {
     return config;
@@ -102,9 +101,6 @@ export const getConfig = (): ConfigSchema => {
   return config;
 };
 
-/**
- * Expand a path pattern (glob or direct path) into an array of file paths
- */
 const expandPathPattern = (pattern: string): string[] => {
   const result = fg.sync(pattern, {
     absolute: true,
@@ -114,9 +110,6 @@ const expandPathPattern = (pattern: string): string[] => {
   return Array.isArray(result) ? result.sort() : [];
 };
 
-/**
- * Load and parse a single secret file
- */
 const loadSecretFile = (filePath: string): any | null => {
   const resolvedPath = path.isAbsolute(filePath) ? filePath : path.resolve(process.cwd(), filePath);
 
@@ -151,7 +144,6 @@ export const getSecrets = () => {
 
   const secretLocation = getHelpers().secretLocation;
 
-  // Split by comma and expand each pattern (glob or direct path)
   const patterns = secretLocation
     .split(",")
     .map((p) => p.trim())
@@ -175,7 +167,6 @@ export const getSecrets = () => {
     return secrets;
   }
 
-  // Load and merge all files
   const secretObjects = allFilePaths.map(loadSecretFile).filter((obj): obj is any => obj !== null);
 
   if (secretObjects.length === 0) {
@@ -210,7 +201,6 @@ export const parseSeerrInstances = (raw: unknown): Record<string, InputConfigSee
   return Object.fromEntries(instances);
 };
 
-// 2024-09-30: Recyclarr assign_scores_to adjustments
 export const transformConfig = (input: InputConfigSchema): ConfigSchema => {
   // Only normalizes custom_formats/include - quality_profiles isn't resolved to the fully
   // defaulted ConfigQualityProfile shape until mergeConfigsAndTemplates runs per-instance, so
@@ -279,7 +269,6 @@ const DRIVE_RELATIVE_PATH = /^[a-zA-Z]:(?![\\/])/;
 const validateRemotePaths = (remotePaths: InputConfigRemotePath[]): void => {
   const keys = new Set<string>();
   for (const config of remotePaths) {
-    // Validate structure using Zod schema
     try {
       RemotePathConfigSchema.parse(config);
     } catch (error) {
@@ -321,7 +310,6 @@ export const validateConfig = (input: InputConfigInstance): MergedConfigInstance
     delete input.quality_definition!["preferred_ratio"];
   }
 
-  // Validate remote path mappings if present
   if (input.download_clients?.remote_paths) {
     validateRemotePaths(input.download_clients.remote_paths);
   }

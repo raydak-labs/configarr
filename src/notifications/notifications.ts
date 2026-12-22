@@ -202,7 +202,6 @@ export async function syncNotifications<N extends NotificationResourceItem>(
     }
 
     if (!serverNotification) {
-      // CREATE
       const payload = structuredClone(schemaItem);
       payload.name = item.name;
       delete payload.id;
@@ -241,7 +240,6 @@ export async function syncNotifications<N extends NotificationResourceItem>(
         await client.createNotification(payload);
       }
     } else {
-      // UPDATE
       const changes: FieldChange[] = [];
       const next = structuredClone(serverNotification);
 
@@ -347,7 +345,6 @@ export async function syncNotifications<N extends NotificationResourceItem>(
     }
   }
 
-  // DELETE UNMANAGED
   if (deleteUnmanaged?.enabled) {
     const ignoreList = deleteUnmanaged.ignore ?? [];
     const ignoreSet = new Set(ignoreList.map((ign) => ign.toLowerCase()));

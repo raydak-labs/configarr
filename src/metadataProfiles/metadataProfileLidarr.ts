@@ -22,17 +22,14 @@ export class LidarrMetadataProfileSync extends BaseMetadataProfileSync<MetadataP
   private validateProfile(config: InputConfigLidarrMetadataProfile): void {
     const errors: string[] = [];
 
-    // primary_types: must be defined AND not empty
     if (!config.primary_types || config.primary_types.length === 0) {
       errors.push(`primary_types must be defined with at least one type.`);
     }
 
-    // secondary_types: must be defined AND not empty
     if (!config.secondary_types || config.secondary_types.length === 0) {
       errors.push(`secondary_types must be defined with at least one type.`);
     }
 
-    // release_statuses: must be defined AND not empty
     if (!config.release_statuses || config.release_statuses.length === 0) {
       errors.push(`release_statuses must be defined with at least one status.`);
     }
@@ -81,7 +78,6 @@ export class LidarrMetadataProfileSync extends BaseMetadataProfileSync<MetadataP
       }
     }
 
-    // Map primary album types
     if (lidarrConfig.primary_types) {
       if (existingProfile?.primaryAlbumTypes) {
         // Updating - merge with server data to preserve structure
@@ -107,7 +103,6 @@ export class LidarrMetadataProfileSync extends BaseMetadataProfileSync<MetadataP
       }
     }
 
-    // Map secondary album types
     if (lidarrConfig.secondary_types) {
       if (existingProfile?.secondaryAlbumTypes) {
         const enabledTypes = new Set(lidarrConfig.secondary_types);
@@ -130,7 +125,6 @@ export class LidarrMetadataProfileSync extends BaseMetadataProfileSync<MetadataP
       }
     }
 
-    // Map release statuses
     if (lidarrConfig.release_statuses) {
       if (existingProfile?.releaseStatuses) {
         const enabledStatuses = new Set(lidarrConfig.release_statuses);
@@ -266,7 +260,6 @@ export class LidarrMetadataProfileSync extends BaseMetadataProfileSync<MetadataP
     const changed: Array<{ config: InputConfigMetadataProfile; server: MetadataProfileResource; fieldChanges: FieldChange[] }> = [];
     const noChanges: MetadataProfileResource[] = [];
 
-    // Create maps for efficient lookup
     const serverByName = new Map<string, MetadataProfileResource>();
     serverData.forEach((profile) => {
       if (profile.name) {
@@ -274,15 +267,12 @@ export class LidarrMetadataProfileSync extends BaseMetadataProfileSync<MetadataP
       }
     });
 
-    // Process each config profile
     for (const configProfile of profiles) {
       const serverProfile = serverByName.get(configProfile.name);
 
       if (!serverProfile) {
-        // Profile doesn't exist on server
         missingOnServer.push(configProfile);
       } else {
-        // Profile exists, check if configuration matches
         // For comparison, create resolved config WITHOUT server data (simple structure)
         const lidarrConfig = configProfile as InputConfigLidarrMetadataProfile;
         const simpleResolvedConfig: MetadataProfileResource = {
@@ -307,7 +297,6 @@ export class LidarrMetadataProfileSync extends BaseMetadataProfileSync<MetadataP
         } else {
           noChanges.push(serverProfile);
         }
-        // Remove from serverByName so we know it was managed
         serverByName.delete(configProfile.name);
       }
     }

@@ -31,7 +31,6 @@ import type { TrashQP, TrashQualityDefinition } from "./types/trashguide.types";
 import { cloneWithJSON } from "./util";
 import { ConfigValidationError, validateConfig } from "./validation";
 
-// Mock ky for URL template tests
 const mockKyGet = vi.hoisted(() => vi.fn());
 vi.mock("ky", () => {
   const mockKy = vi.fn() as any;
@@ -41,7 +40,6 @@ vi.mock("ky", () => {
   };
 });
 
-// Mock fast-glob for secrets tests
 const mockFastGlobSync = vi.hoisted(() => vi.fn());
 vi.mock("fast-glob", () => {
   return {
@@ -377,7 +375,6 @@ sonarr:
 
 describe("mergeConfigsAndTemplates", () => {
   beforeEach(() => {
-    // Reset mocks before each test
     vi.resetAllMocks();
   });
 
@@ -450,7 +447,6 @@ describe("mergeConfigsAndTemplates", () => {
       },
     };
 
-    // Mock template data
     const recyclarrTemplates: Map<string, MappedTemplates> = new Map<string, MappedTemplates>([
       ["template1", { custom_formats: [{ trash_ids: ["cf1"] }], quality_profiles: [profile] }],
     ]);
@@ -1149,7 +1145,6 @@ describe("mergeConfigsAndTemplates", () => {
       score_set: "default",
     };
 
-    // Mock template data
     const recyclarrTemplates: Map<string, MappedTemplates> = new Map<string, MappedTemplates>([
       ["template1", { custom_formats: [{ trash_ids: ["cf1"] }], quality_profiles: [profile] }],
     ]);
@@ -1324,7 +1319,6 @@ describe("mergeConfigsAndTemplates", () => {
     profile4.name = "profile1";
     profile4.min_format_score = 5;
 
-    // Mock template data
     const recyclarrTemplates: Map<string, MappedTemplates> = new Map<string, MappedTemplates>([
       ["template1", { custom_formats: [{ trash_ids: ["cf1"] }], quality_profiles: [profile] }],
     ]);
@@ -1433,7 +1427,6 @@ describe("mergeConfigsAndTemplates", () => {
     profile4.name = "profile1";
     profile4.min_format_score = 5;
 
-    // Mock template data
     const recyclarrTemplates: Map<string, MappedTemplates> = new Map<string, MappedTemplates>([
       [
         "template1",
@@ -2484,7 +2477,6 @@ describe("getSecrets", () => {
       enableMerge: false,
     });
 
-    // Mock fast-glob
     mockFastGlobSync.mockReturnValue([secretFile1, secretFile2]);
 
     mockExistsSync.mockImplementation((path) => {
@@ -2572,7 +2564,6 @@ describe("getSecrets", () => {
       enableMerge: false,
     });
 
-    // Mock fast-glob
     mockFastGlobSync.mockReturnValue([secretFile1, secretFile2]);
 
     mockExistsSync.mockReturnValue(true);
@@ -2613,7 +2604,6 @@ describe("getSecrets", () => {
       enableMerge: false,
     });
 
-    // Mock fast-glob
     mockFastGlobSync.mockReturnValue([secretFile1, secretFile2]);
 
     mockExistsSync.mockReturnValue(true);

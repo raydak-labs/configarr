@@ -186,7 +186,6 @@ export class SonarrClient
     );
   }
 
-  // Quality Management
   getQualityDefinitions() {
     return this.versioned(
       () => this.apiV3.v3QualitydefinitionList(),
@@ -220,7 +219,6 @@ export class SonarrClient
     );
   }
 
-  // Quality Profiles
   getQualityProfiles() {
     return this.versioned(
       () => this.apiV3.v3QualityprofileList(),
@@ -309,7 +307,6 @@ export class SonarrClient
     );
   }
 
-  // Custom Formats
   getCustomFormats() {
     return this.versioned(
       () => this.apiV3.v3CustomformatList(),
@@ -419,7 +416,6 @@ export class SonarrClient
     );
   }
 
-  // Delay Profiles
   async getDelayProfiles(): Promise<DelayProfileResource[]> {
     return this.versioned(
       () => this.apiV3.v3DelayprofileList(),
@@ -547,7 +543,6 @@ export class SonarrClient
     );
   }
 
-  // Download Clients
   async getDownloadClientSchema(): Promise<DownloadClientResource[]> {
     return this.versioned(
       () => this.apiV3.v3DownloadclientSchemaList({ redactResponseErrors: true }),
@@ -595,7 +590,6 @@ export class SonarrClient
     return client.enable === false ? { skipTesting: true, skipValidation: SkipValidation.All } : undefined;
   }
 
-  // Download Client Configuration
   async getDownloadClientConfig(): Promise<DownloadClientConfigResource> {
     return this.versioned(
       () => this.apiV3.v3ConfigDownloadclientList(),
@@ -610,7 +604,6 @@ export class SonarrClient
     );
   }
 
-  // Remote Path Mappings
   async getRemotePathMappings(): Promise<RemotePathMappingResource[]> {
     return this.versioned(
       () => this.apiV3.v3RemotepathmappingList(),
@@ -639,7 +632,6 @@ export class SonarrClient
     );
   }
 
-  // System/Health Check
   getSystemStatus(): Promise<SystemResource> {
     return this.versioned(
       () => this.apiV3.v3SystemStatusList(),

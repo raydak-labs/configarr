@@ -96,7 +96,6 @@ export class WhisparrClient
     return this.api.v3LanguageList();
   }
 
-  // Quality Management
   getQualityDefinitions() {
     return this.api.v3QualitydefinitionList();
   }
@@ -106,7 +105,6 @@ export class WhisparrClient
     return this.api.v3QualitydefinitionList();
   }
 
-  // Quality Profiles
   getQualityProfiles() {
     return this.api.v3QualityprofileList();
   }
@@ -134,7 +132,6 @@ export class WhisparrClient
     return this.api.v3QualityprofileDelete(Number(id));
   }
 
-  // Custom Formats
   getCustomFormats() {
     return this.api.v3CustomformatList();
   }
@@ -191,7 +188,6 @@ export class WhisparrClient
     return this.api.v3RootfolderDelete(+id);
   }
 
-  // Delay Profiles
   async getDelayProfiles(): Promise<DelayProfileResource[]> {
     return this.api.v3DelayprofileList();
   }
@@ -268,7 +264,6 @@ export class WhisparrClient
     return this.api.v3TagDelete(+id);
   }
 
-  // Download Clients
   async getDownloadClientSchema(): Promise<DownloadClientResource[]> {
     return this.api.v3DownloadclientSchemaList({ redactResponseErrors: true });
   }
@@ -295,7 +290,6 @@ export class WhisparrClient
     return this.api.v3DownloadclientTestCreate(client);
   }
 
-  // Download Client Configuration
   async getDownloadClientConfig(): Promise<DownloadClientConfigResource> {
     return this.api.v3ConfigDownloadclientList();
   }
@@ -304,7 +298,6 @@ export class WhisparrClient
     return this.api.v3ConfigDownloadclientUpdate(id, config);
   }
 
-  // Remote Path Mappings
   async getRemotePathMappings(): Promise<RemotePathMappingResource[]> {
     return this.api.v3RemotepathmappingList();
   }
@@ -321,7 +314,6 @@ export class WhisparrClient
     return this.api.v3RemotepathmappingDelete(+id);
   }
 
-  // System/Health Check
   getSystemStatus(): Promise<SystemResource> {
     return this.api.v3SystemStatusList();
   }
