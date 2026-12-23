@@ -451,6 +451,7 @@ export const mergeConfigsAndTemplates = async (
     const cloneOrder: string[] = [];
 
     const clonedReorderedProfiles: ConfigQualityProfile[] = [];
+    const inheritedAssignments = new Set<object>();
 
     instanceConfig.cloneQualityProfiles.forEach((e) => {
       const cloneSource = e.from;
@@ -473,16 +474,19 @@ export const mergeConfigsAndTemplates = async (
       });
 
       mergedTemplates.custom_formats.forEach((p) => {
-        const cf = p.assign_scores_to?.find((cf) => {
-          if (cf.name === cloneSource) {
-            cloneCFAssignments++;
-            return true;
-          }
-          return false;
-        });
+        const assignments = p.assign_scores_to ?? [];
+        const inherited = assignments
+          .filter((assignment) => assignment.name === cloneSource)
+          .map((assignment) => ({ ...assignment, name: cloneTarget }));
 
-        if (cf) {
-          p.assign_scores_to?.push({ name: cloneTarget, score: cf.score });
+        if (inherited.length > 0) {
+          // Later assignments win, so inherited scores go before the clone's own and after those of earlier clone entries.
+          const firstOwn = assignments.findIndex((assignment) => assignment.name === cloneTarget && !inheritedAssignments.has(assignment));
+          p.assign_scores_to = assignments.toSpliced(firstOwn === -1 ? assignments.length : firstOwn, 0, ...inherited);
+          inherited.forEach((assignment) => {
+            inheritedAssignments.add(assignment);
+          });
+          cloneCFAssignments += inherited.length;
         }
       });
 
