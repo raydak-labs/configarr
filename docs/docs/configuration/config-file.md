@@ -661,6 +661,7 @@ Notes:
 
 - not supported in templates and will therefore not be merged!
 - clone order will be displayed in `DEBUG` log
+- custom format scores are copied from the source profile; a score set for the cloned profile in the same `custom_formats` entry or a later one overrides the copied score
 - **experimental**, available since `v1.10.0`
 
 ## Custom Formats Definitions {#custom-format-definitions}

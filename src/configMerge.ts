@@ -473,16 +473,14 @@ export const mergeConfigsAndTemplates = async (
       });
 
       mergedTemplates.custom_formats.forEach((p) => {
-        const cf = p.assign_scores_to?.find((cf) => {
-          if (cf.name === cloneSource) {
-            cloneCFAssignments++;
-            return true;
-          }
-          return false;
-        });
+        const inherited = (p.assign_scores_to ?? [])
+          .filter((assignment) => assignment.name === cloneSource)
+          .map((assignment) => ({ ...assignment, name: cloneTarget }));
 
-        if (cf) {
-          p.assign_scores_to?.push({ name: cloneTarget, score: cf.score });
+        if (inherited.length > 0) {
+          // Later assignments win, so scores set for the clone itself must follow the inherited ones.
+          p.assign_scores_to = [...inherited, ...(p.assign_scores_to ?? [])];
+          cloneCFAssignments += inherited.length;
         }
       });
 
