@@ -2349,6 +2349,83 @@ describe("custom_formats ordering", () => {
     });
   });
 
+  describe("cloneQualityProfiles score assignments", () => {
+    const mergeWithClone = async (
+      customFormats: InputConfigCustomFormat[],
+      cloneQualityProfiles: InputConfigArrInstance["cloneQualityProfiles"] = [{ from: "profile", to: "clone" }],
+    ) => {
+      vi.spyOn(trashGuide, "loadTrashCustomFormatGroups").mockReturnValue(Promise.resolve(new Map()));
+      vi.spyOn(reclarrImporter, "loadRecyclarrTemplates").mockReturnValue(new Map());
+      vi.spyOn(localImporter, "loadLocalRecyclarrTemplate").mockReturnValue(new Map());
+      vi.spyOn(trashGuide, "loadQPFromTrash").mockReturnValue(Promise.resolve(new Map()));
+
+      const { config } = await mergeConfigsAndTemplates(
+        {},
+        {
+          custom_formats: customFormats,
+          quality_profiles: [dummyProfile],
+          cloneQualityProfiles,
+          api_key: "test",
+          base_url: "http://sonarr:8989",
+        },
+        "SONARR",
+      );
+      return new Map(config.custom_formats[0]?.assign_scores_to?.map((assignment) => [assignment.name, assignment]));
+    };
+
+    test("should copy the score of the source profile", async () => {
+      const scores = await mergeWithClone([{ trash_ids: ["test-cf"], assign_scores_to: [{ name: "profile", score: 10 }] }]);
+
+      expect(scores.get("profile")?.score).toBe(10);
+      expect(scores.get("clone")?.score).toBe(10);
+    });
+
+    test("should keep a score set for the clone next to the source profile", async () => {
+      const scores = await mergeWithClone([
+        {
+          trash_ids: ["test-cf"],
+          assign_scores_to: [
+            { name: "profile", score: 10 },
+            { name: "clone", score: 50 },
+          ],
+        },
+      ]);
+
+      expect(scores.get("profile")?.score).toBe(10);
+      expect(scores.get("clone")?.score).toBe(50);
+    });
+
+    test("should use the score of the last source when two sources share a clone", async () => {
+      const assign_scores_to = [
+        { name: "profile", score: 10 },
+        { name: "other", score: 20 },
+      ];
+      const clones = [
+        { from: "profile", to: "clone" },
+        { from: "other", to: "clone" },
+      ];
+
+      const inherited = await mergeWithClone([{ trash_ids: ["test-cf"], assign_scores_to }], clones);
+      expect(inherited.get("clone")?.score).toBe(20);
+
+      const overridden = await mergeWithClone(
+        [{ trash_ids: ["test-cf"], assign_scores_to: [{ name: "clone", score: 50 }, ...assign_scores_to] }],
+        clones,
+      );
+      expect(overridden.get("clone")?.score).toBe(50);
+    });
+
+    test("should copy use_default_score of the source profile", async () => {
+      const scores = await mergeWithClone([
+        { trash_ids: ["test-cf"], assign_scores_to: [{ name: "profile", score: 10 }] },
+        { trash_ids: ["test-cf"], assign_scores_to: [{ name: "profile", use_default_score: true }] },
+      ]);
+
+      expect(scores.get("profile")).toMatchObject({ score: undefined, use_default_score: true });
+      expect(scores.get("clone")).toMatchObject({ score: undefined, use_default_score: true });
+    });
+  });
+
   describe("CONFIGARR_ENABLE_MERGE (YAML merge keys)", () => {
     const configLocation = "/config/config.yml";
 
