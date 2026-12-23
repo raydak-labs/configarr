@@ -53,7 +53,7 @@ customFormatDefinitions:
         fields:
           value: 4
 
-# experimental support: check https://configarr.rayak.de/docs/configuration/experimental-support
+# experimental support: check https://configarr.de/docs/configuration/experimental-support
 whisparr:
   instance1: # Instance name (can be any unique identifier)
     base_url: http://whisparr:6969 # instance URL
@@ -121,7 +121,7 @@ customFormatDefinitions:
         fields:
           value: "\\b(SPARKS|Framestor)\\b"
 
-# experimental support: check https://configarr.rayak.de/docs/configuration/experimental-support
+# experimental support: check https://configarr.de/docs/configuration/experimental-support
 readarr:
   instance1: # Instance name (can be any unique identifier)
     base_url: http://readarr:8787 # instance URL
@@ -239,7 +239,7 @@ customFormatDefinitions:
         fields:
           value: "\\b(SPARKS|Framestor)\\b"
 
-# experimental support: check https://configarr.rayak.de/docs/configuration/experimental-support
+# experimental support: check https://configarr.de/docs/configuration/experimental-support
 lidarr:
   instance1:
     # Set the URL/API Key to your actual instance
@@ -334,6 +334,7 @@ instead of the usual `*arr` instance shape. The following are managed:
 - **Download Clients** – reuses the same engine as the other `*arr` download clients
 - **Notifications** – same `notifications` block as the media managers (experimental since v1.39.0). Templates do not apply; define the block on the instance. `indexer_config` is not supported.
 - an optional **"sync indexers to apps"** trigger (`applications.sync_indexers`)
+- **Backup policy** – `host_config`, backup fields only, see [General settings](/docs/configuration/config-file#general-settings)
 
 Each managed section (`sync_profiles`, `applications`, `indexers`, `indexer_proxies`,
 `download_clients`, `notifications`) supports a `delete_unmanaged: { enabled, ignore }` block, and tags use the
@@ -359,7 +360,7 @@ manage by hand, and do a `DRY_RUN=true` run first to see exactly what would be r
 :::
 
 Not supported (out of scope for now): indexer definitions/proxies beyond CRUD, `indexer_config`,
-DNS/host config.
+and any other host setting (DNS, authentication, ...).
 
 Any failure while syncing tags, sync profiles, indexer proxies, indexers, applications (including
 the `sync_indexers` command), download clients or notifications fails that Prowlarr instance and is honoured by `STOP_ON_ERROR`.
@@ -692,14 +693,6 @@ Both Readarr and Lidarr support metadata profiles to control what content is acc
 
 You can automatically delete metadata profiles that exist on the server but are not defined in your configuration.
 
-**Simple form:**
-
-```yaml
-delete_unmanaged_metadata_profiles: true
-```
-
-**Full form with ignore list:**
-
 ```yaml
 delete_unmanaged_metadata_profiles:
   enabled: true
@@ -741,24 +734,3 @@ readarr:
 ```
 
 **Result:** Instance has both "Standard" (from template) and "Audiobooks" (from instance).
-
-### Best Practices
-
-1. **Test with dry run first:**
-
-   ```bash
-   DRY_RUN=true npm start
-   ```
-
-2. **Use ISO 639-3 language codes** for Readarr (e.g., `eng`, `deu`, not `en`, `de`)
-
-3. **Be explicit about deletion** - always specify ignore list:
-
-   ```yaml
-   delete_unmanaged_metadata_profiles:
-     enabled: true
-     ignore:
-       - Legacy
-   ```
-
-4. **Use templates** for shared profiles across instances

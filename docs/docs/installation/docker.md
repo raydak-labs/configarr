@@ -25,14 +25,14 @@ The fastest way to get started is using the official Docker image:
 ```bash title="shell"
 docker run -d \
   --name=configarr \
-  -v /path/to/config:/config \
+  -v /path/to/config:/app/config \
   ghcr.io/raydak-labs/configarr:latest
 
 # Or use dockerhub image:
 
 docker run -d \
   --name=configarr \
-  -v /path/to/config:/config \
+  -v /path/to/config:/app/config \
   configarr/configarr:latest
 ```
 
@@ -69,10 +69,10 @@ docker-compose run --rm configarr
 
 | Volume           | Description                                                                           |
 | ---------------- | ------------------------------------------------------------------------------------- |
-| `/app/config`    | Contains all configuration files and data. Can be changed with Environment Variables. |
-| `/app/repos`     | Contains cached repos. Can be changed with Environment Variables.                     |
-| `/app/cfs`       | Contains custom cfs. Can be changed with Environment Variables.                       |
-| `/app/templates` | Contains templates. Can be changed with Environment Variables.                        |
+| `/app/config`    | Contains `config.yml` and `secrets.yml`. Change with `CONFIG_LOCATION` / `SECRETS_LOCATION`. |
+| `/app/repos`     | Contains cached repos. Change with `CUSTOM_REPO_ROOT`.                                     |
+| `/app/cfs`       | Contains custom formats. Set `localCustomFormatsPath` in `config.yml`.                      |
+| `/app/templates` | Contains templates. Set `localConfigTemplatesPath` in `config.yml`.                         |
 
 ### Environment Variables
 
@@ -80,7 +80,7 @@ See [Environment Variables](../configuration/environment-variables.md)
 
 ## Basic Configuration
 
-Create a configuration file at `/path/to/config/config.yml` more information about the config file can be found [here](../configuration/config-file.md).
+Create a configuration file at `/path/to/config/config.yml`, more information about the config file can be found [here](../configuration/config-file.md).
 You can also test everything with the [Full Example](../examples.md) locally.
 
 <details>
@@ -118,7 +118,7 @@ Set `LOG_FORMAT=json` to get one JSON object per line instead.
 
 - **Configuration Issues**
   - Validate your YAML syntax
-  - Ensure all required fields are present in config.yaml
+  - Ensure all required fields are present in config.yml
 
 - **Container restarting**
   - Ensure you have not set restart policies and running with `docker-compose up -d`. This triggers the docker daemon to restart the container every minute.

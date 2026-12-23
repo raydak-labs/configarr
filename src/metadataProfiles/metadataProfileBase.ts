@@ -21,7 +21,6 @@ export function metadataProfileDiffToDiffEntries(diff: MetadataProfileDiff): Dif
   return entries;
 }
 
-// Base class for metadata profile synchronization
 export abstract class BaseMetadataProfileSync<T extends BaseMetadataProfileResource = BaseMetadataProfileResource> {
   constructor(protected readonly api: MetadataProfilesClient<T>) {}
 
@@ -56,17 +55,12 @@ export abstract class BaseMetadataProfileSync<T extends BaseMetadataProfileResou
     return this.getApi().deleteMetadataProfile(id);
   }
 
-  /**
-   * Sync metadata profiles - handles add/update and optional deletion
-   */
   async syncMetadataProfiles(config: MergedConfigInstance, serverCache: ServerCache): Promise<MetadataProfileSyncResult> {
     const profiles = config.metadata_profiles || [];
     const deleteConfig = config.delete_unmanaged_metadata_profiles;
 
-    // Step 1: Perform sync (add/update)
     const { added, updated, diffEntries } = await this.performSync(profiles, serverCache);
 
-    // Step 2: Handle deletion if requested
     let removed = 0;
     let deletionDiffEntries: DiffEntry[] = [];
     if (deleteConfig) {
@@ -75,7 +69,6 @@ export abstract class BaseMetadataProfileSync<T extends BaseMetadataProfileResou
       deletionDiffEntries = deletionResult.diffEntries;
     }
 
-    // Combine results
     const totalChanges = added + updated + removed;
     if (totalChanges > 0) {
       this.logger.info(`Updated MetadataProfiles: +${added} ~${updated} -${removed}`);
@@ -113,7 +106,6 @@ export abstract class BaseMetadataProfileSync<T extends BaseMetadataProfileResou
     let added = 0,
       updated = 0;
 
-    // Add missing profiles
     for (const profile of diff.missingOnServer) {
       this.logger.info(`Adding MetadataProfile missing on server: ${profile.name}`);
       const resolvedConfig = await this.resolveConfig(profile, serverCache);
@@ -121,7 +113,6 @@ export abstract class BaseMetadataProfileSync<T extends BaseMetadataProfileResou
       added++;
     }
 
-    // Update changed profiles
     for (const { config, server } of diff.changed) {
       this.logger.info(`Updating MetadataProfile: ${config.name}`);
       const resolvedConfig = await this.resolveConfig(config, serverCache);
@@ -176,7 +167,6 @@ export abstract class BaseMetadataProfileSync<T extends BaseMetadataProfileResou
         this.logger.info(`Deleted MetadataProfile: '${profile.name || profile.id}'`);
         deleted++;
       } catch (err: any) {
-        // Check if profile is in use
         const errorMessage = err?.message || err?.toString() || "";
         const isInUse = errorMessage.toLowerCase().includes("in use") || errorMessage.toLowerCase().includes("being used");
 

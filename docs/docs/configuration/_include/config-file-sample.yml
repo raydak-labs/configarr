@@ -186,26 +186,27 @@ sonarr:
 
     # (experimental) Manage download clients
     #download_clients:
-    #  - name: "Primary qBittorrent"
-    #    type: qbittorrent
-    #    enable: true
-    #    priority: 1
-    #    remove_completed_downloads: true
-    #    remove_failed_downloads: true
-    #    tags:
-    #      - "4K"
-    #      - "High Quality"
-    #    # Optional: mask additional fields in diff reports (e.g. proxy URL paths containing tokens)
-    #    # sensitive_fields:
-    #    #   - url_base
-    #    fields:
-    #      host: qbittorrent
-    #      port: 8080
-    #      use_ssl: false
-    #      url_base: /
-    #      username: sonarr
-    #      password: changeme
-    #      tv_category: series-4k
+    #  data:
+    #    - name: "Primary qBittorrent"
+    #      type: qbittorrent
+    #      enable: true
+    #      priority: 1
+    #      remove_completed_downloads: true
+    #      remove_failed_downloads: true
+    #      tags:
+    #        - "4K"
+    #        - "High Quality"
+    #      # Optional: mask additional fields in diff reports (e.g. proxy URL paths containing tokens)
+    #      # sensitive_fields:
+    #      #   - url_base
+    #      fields:
+    #        host: qbittorrent
+    #        port: 8080
+    #        use_ssl: false
+    #        url_base: /
+    #        username: sonarr
+    #        password: changeme
+    #        tv_category: series-4k
     #
     #  # Always update password fields even when they match the server
     #  update_password: false
@@ -333,12 +334,12 @@ radarr:
           - name: DVD
           - name: SDTV
 
-# experimental support: check https://configarr.rayak.de/docs/configuration/experimental-support
+# experimental support: check https://configarr.de/docs/configuration/experimental-support
 whisparr: {}
 
-# experimental support: check https://configarr.rayak.de/docs/configuration/experimental-support
+# experimental support: check https://configarr.de/docs/configuration/experimental-support
 readarr: {}
 chaptarr: {}
 
-# experimental support: check https://configarr.rayak.de/docs/configuration/experimental-support
+# experimental support: check https://configarr.de/docs/configuration/experimental-support
 lidarr: {}

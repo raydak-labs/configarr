@@ -17,7 +17,7 @@ If you're experiencing strange issues, a fresh install can often resolve them. T
 
 ## Custom TRaSH-Guide or Recyclarr Template URLs
 
-If you have configured a custom `trashGuideUrl` or `recyclarrUrl`, caching issues might occur. In this case, clearing the cache folders is recommended.
+If you have configured a custom `trashGuideUrl` or `recyclarrConfigUrl`, caching issues might occur. In this case, clearing the cache folders is recommended.
 
 - remove the folders for the caches
 - rerun Configarr

@@ -4,12 +4,10 @@ import { getTelemetryInstance, resetTelemetryInstance, Telemetry } from "./telem
 import type { ArrType } from "./types/common.types";
 import type { InputConfigArrInstance } from "./types/config.types";
 
-// Mock the env
 vi.mock("./env", () => ({
   getEnvs: vi.fn(),
 }));
 
-// Mock logger
 vi.mock("./logger", () => ({
   logger: {
     debug: vi.fn(),
@@ -17,7 +15,6 @@ vi.mock("./logger", () => ({
   },
 }));
 
-// Mock telemetry singleton
 vi.mock("./telemetry", async () => {
   const actual = await vi.importActual("./telemetry");
   return {

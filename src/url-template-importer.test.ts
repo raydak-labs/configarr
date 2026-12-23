@@ -5,7 +5,6 @@ import type { MappedTemplates } from "./types/common.types";
 import type { TrashQP, TrashQualityDefinition } from "./types/trashguide.types";
 import { isUrl, loadTemplateFromUrl } from "./url-template-importer";
 
-// Mock ky for URL template tests
 const mockKyGet = vi.hoisted(() => vi.fn());
 vi.mock("ky", () => {
   const mockKy = vi.fn() as unknown as KyInstance;
@@ -15,7 +14,6 @@ vi.mock("ky", () => {
   };
 });
 
-// Mock logger
 vi.mock("./logger", () => ({
   logger: {
     debug: vi.fn(),

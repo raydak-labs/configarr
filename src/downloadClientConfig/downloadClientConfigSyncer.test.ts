@@ -19,7 +19,6 @@ vi.mock("../env", async (importOriginal) => {
   };
 });
 
-// Mock logger
 vi.mock("../logger", () => ({
   logger: {
     debug: vi.fn(),
@@ -29,7 +28,6 @@ vi.mock("../logger", () => ({
   },
 }));
 
-// Mock clients
 const mockDefaultServerConfig = {
   downloadClientWorkingFolders: "/downloads/completed",
   enableCompletedDownloadHandling: true,
@@ -44,7 +42,6 @@ const createDefaultMockClient = () =>
     updateDownloadClientConfig: vi.fn(() => mockDefaultServerConfig),
   }) as unknown as Parameters<typeof syncDownloadClientConfig>[0];
 
-// Create a mock ServerCache
 const createMockServerCache = (): ServerCache => {
   return {} as unknown as ServerCache;
 };

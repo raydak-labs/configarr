@@ -9,10 +9,8 @@ export interface TelemetryConfig {
 }
 
 export interface TelemetryData {
-  // Version info
   version: string;
 
-  // Global Arr type configuration
   sonarr_enabled: boolean;
   radarr_enabled: boolean;
   whisparr_enabled: boolean;
@@ -21,47 +19,37 @@ export interface TelemetryData {
   lidarr_enabled: boolean;
   seerr_enabled: boolean;
 
-  // Template sources
   recyclarr_templates: boolean;
   trash_guide_templates: boolean;
   local_templates: boolean;
 
-  // Local paths usage
   local_custom_formats_path: boolean;
   local_config_templates_path: boolean;
 
-  // Custom format features
   custom_formats: boolean;
   custom_format_groups: boolean;
   custom_format_group_scores: boolean;
   delete_unmanaged_custom_formats: boolean;
   custom_format_definitions: boolean;
 
-  // Quality profile features
   quality_profiles: boolean;
   quality_definition: boolean;
   rename_quality_profiles: boolean;
   clone_quality_profiles: boolean;
   delete_unmanaged_quality_profiles: boolean;
 
-  // Media management features
   media_management: boolean;
   media_naming: boolean;
   media_naming_api: boolean;
 
-  // Root folder management
   root_folders: boolean;
 
-  // Delay profiles
   delay_profiles: boolean;
 
-  // Release profiles
   release_profiles: boolean;
 
-  // Experimental features
   enable_full_git_clone: boolean;
 
-  // Instance statistics by arr type
   sonarr_instances: number;
   radarr_instances: number;
   whisparr_instances: number;
@@ -71,7 +59,6 @@ export interface TelemetryData {
   seerr_instances: number;
   total_instances: number;
 
-  // Template usage counts
   local_template_count: number;
 }
 
@@ -91,7 +78,6 @@ export class Telemetry {
   }
 
   constructor(config?: TelemetryConfig) {
-    // Environment variable takes precedence, then config file setting
     if (Telemetry.isEnabled(config)) {
       logger.info("Telemetry enabled - Thank you for helping improve Configarr!");
     }
@@ -136,10 +122,8 @@ export class Telemetry {
       return;
     }
 
-    // Update telemetry data based on merged instance config
     this.updateTelemetryFromInstance(instanceConfig);
 
-    // Increment instance count for this arr type
     const data = this.telemetryData! as TelemetryData;
     switch (arrType) {
       case "SONARR":
@@ -180,15 +164,11 @@ export class Telemetry {
   private updateTelemetryFromInstance(instanceConfig: MergedConfigInstance): void {
     if (!this.telemetryData) return;
 
-    // Update all feature usage flags based on the merged instance config
-
-    // Custom format features
     if (!this.telemetryData.custom_formats && instanceConfig.custom_formats && instanceConfig.custom_formats.length > 0) {
       this.telemetryData.custom_formats = true;
     }
     if (!this.telemetryData.custom_format_groups && instanceConfig.custom_format_groups && instanceConfig.custom_format_groups.length > 0) {
       this.telemetryData.custom_format_groups = true;
-      // Check for custom format group scores
       if (
         !this.telemetryData.custom_format_group_scores &&
         instanceConfig.custom_format_groups.some((group) => group.assign_scores_to?.some((assign) => assign.score !== undefined))
@@ -200,7 +180,6 @@ export class Telemetry {
       this.telemetryData.delete_unmanaged_custom_formats = true;
     }
 
-    // Quality profile features
     if (!this.telemetryData.quality_profiles && instanceConfig.quality_profiles && instanceConfig.quality_profiles.length > 0) {
       this.telemetryData.quality_profiles = true;
     }
@@ -226,7 +205,6 @@ export class Telemetry {
       this.telemetryData.delete_unmanaged_quality_profiles = true;
     }
 
-    // Media management features
     if (!this.telemetryData.media_management && instanceConfig.media_management) {
       this.telemetryData.media_management = true;
     }
@@ -237,12 +215,10 @@ export class Telemetry {
       this.telemetryData.media_naming_api = true;
     }
 
-    // Root folder management
     if (!this.telemetryData.root_folders && instanceConfig.root_folders && instanceConfig.root_folders.length > 0) {
       this.telemetryData.root_folders = true;
     }
 
-    // Delay profiles
     if (!this.telemetryData.delay_profiles && instanceConfig.delay_profiles) {
       this.telemetryData.delay_profiles = true;
     }
@@ -261,7 +237,6 @@ export class Telemetry {
       .flat()
       .filter((i): i is InputConfigArrInstance => i != null);
 
-    // Count template sources
     let recyclarrTemplateCount = 0;
     let trashGuideTemplateCount = 0;
     let localTemplateCount = 0;
@@ -280,7 +255,6 @@ export class Telemetry {
       }
     }
 
-    // Check for custom format group scores
     let usesCustomFormatGroupScores = false;
     for (const instance of allInstances) {
       if (instance.custom_format_groups) {
@@ -302,7 +276,6 @@ export class Telemetry {
     return {
       version: getEnvs().CONFIGARR_VERSION || "unknown",
 
-      // Global Arr type configuration
       sonarr_enabled: globalConfig.sonarrEnabled !== false,
       radarr_enabled: globalConfig.radarrEnabled !== false,
       whisparr_enabled: globalConfig.whisparrEnabled !== false,
@@ -315,7 +288,6 @@ export class Telemetry {
       trash_guide_templates: trashGuideTemplateCount > 0,
       local_templates: localTemplateCount > 0,
 
-      // Local paths usage
       local_custom_formats_path: globalConfig.localCustomFormatsPath !== undefined,
       local_config_templates_path: globalConfig.localConfigTemplatesPath !== undefined,
 

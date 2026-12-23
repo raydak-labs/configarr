@@ -88,18 +88,15 @@ export abstract class BookMetadataProfileSync extends BaseMetadataProfileSync<Bo
       result.skipSeriesSecondary = bookConfig.skip_secondary_series;
     }
 
-    // Normalize allowed languages
     const allowedLanguages = this.normalizeAllowedLanguages(bookConfig.allowed_languages ?? null);
     if (allowedLanguages !== null) {
       result.allowedLanguages = allowedLanguages;
     }
 
-    // Normalize minimum pages
     if (bookConfig.min_pages !== undefined && bookConfig.min_pages !== null) {
       result.minPages = bookConfig.min_pages;
     }
 
-    // Normalize ignored terms
     if (bookConfig.must_not_contain !== undefined) {
       const ignoredArray = Array.isArray(bookConfig.must_not_contain) ? bookConfig.must_not_contain : [bookConfig.must_not_contain];
       result.ignored = ignoredArray;
@@ -112,7 +109,6 @@ export abstract class BookMetadataProfileSync extends BaseMetadataProfileSync<Bo
     resolvedConfig: BookMetadataProfileResource,
     serverProfile: BookMetadataProfileResource,
   ): { equal: boolean; changes: FieldChange[] } {
-    // Normalize both for comparison
     const normalizeForComparison = (profile: BookMetadataProfileResource) => {
       const rawIgnored = profile.ignored ?? [];
       const ignoredArray = Array.isArray(rawIgnored) ? rawIgnored : [String(rawIgnored)];
@@ -153,7 +149,6 @@ export abstract class BookMetadataProfileSync extends BaseMetadataProfileSync<Bo
     const changed: Array<{ config: InputConfigMetadataProfile; server: BookMetadataProfileResource; fieldChanges: FieldChange[] }> = [];
     const noChanges: BookMetadataProfileResource[] = [];
 
-    // Create maps for efficient lookup
     const serverByName = new Map<string, BookMetadataProfileResource>();
     serverData.forEach((profile) => {
       if (profile.name) {
@@ -161,15 +156,12 @@ export abstract class BookMetadataProfileSync extends BaseMetadataProfileSync<Bo
       }
     });
 
-    // Process each config profile
     for (const configProfile of profiles) {
       const serverProfile = serverByName.get(configProfile.name);
 
       if (!serverProfile) {
-        // Profile doesn't exist on server
         missingOnServer.push(configProfile);
       } else {
-        // Profile exists, check if configuration matches
         const resolvedConfig = await this.resolveConfig(configProfile, serverCache);
         const comparison = this.compareConfig(resolvedConfig, serverProfile);
         if (!comparison.equal) {
@@ -177,7 +169,6 @@ export abstract class BookMetadataProfileSync extends BaseMetadataProfileSync<Bo
         } else {
           noChanges.push(serverProfile);
         }
-        // Remove from serverByName so we know it was managed
         serverByName.delete(configProfile.name);
       }
     }

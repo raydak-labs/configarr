@@ -1,6 +1,6 @@
 # Contributing
 
-Install dependencies with `pnpm install --frozen-lockfile`. `mise run check` then runs the build, Biome, TypeScript and Vitest. End-to-end tests: [tests/arr-e2e/README.md](tests/arr-e2e/README.md). Binary build notes: [DEV.md](DEV.md).
+Install dependencies with `pnpm install --frozen-lockfile`. `mise run check` then runs the build, Biome, TypeScript and Vitest. End-to-end tests: [tests/arr-e2e/README.md](tests/arr-e2e/README.md).
 
 ## Local setup
 

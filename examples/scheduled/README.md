@@ -1,4 +1,4 @@
-# Configarr - scheduled exammple
+# Configarr - scheduled example
 
 This is an example how you could run configarr in a scheduled manner outside of kubernetes.
 Kubernetes has built in support with CronJobs.

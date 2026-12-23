@@ -3,7 +3,6 @@ import { z } from "zod";
 import { InputConfigDelayProfileSchema, InputConfigReleaseProfileSchema, InputConfigReleaseProfilesSchema } from "./types/config.types";
 import { ConfigValidationError, ValidationError, validateConfig, validateData, validateExternal, warnOrThrowConfig } from "./validation";
 
-// Mock env module
 vi.mock("./env", () => ({
   getEnvs: vi.fn().mockReturnValue({
     CONFIGARR_ENFORCE_CONFIG_VALIDATION: false,
@@ -11,7 +10,6 @@ vi.mock("./env", () => ({
   }),
 }));
 
-// Mock logger
 vi.mock("./logger", () => ({
   logger: {
     warn: vi.fn(),

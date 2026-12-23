@@ -51,7 +51,6 @@ export function rootFolderDiffToDiffEntries(diff: RootFolderDiff): DiffEntry[] {
   return entries;
 }
 
-// Base class for root folder synchronization
 export abstract class BaseRootFolderSync<TConfig extends InputConfigRootFolder = InputConfigRootFolder> {
   protected logger = logger;
 
@@ -101,14 +100,12 @@ export abstract class BaseRootFolderSync<TConfig extends InputConfigRootFolder =
     // Must happen after the dry-run guard: persist resolves config against real tag ids.
     await this.createMissingTags(rootFolders, serverCache);
 
-    // Remove folders not in config
     for (const folder of diff.notAvailableAnymore) {
       this.logger.info(`Deleting RootFolder not available anymore: ${folder.path}`);
       await this.deleteRootFolder(`${folder.id}`);
       removed++;
     }
 
-    // Add missing folders
     for (const folder of diff.missingOnServer) {
       this.logger.info(`Adding RootFolder missing on server: ${typeof folder === "string" ? folder : folder.path}`);
       const resolvedConfig = await this.resolveRootFolderConfig(folder, serverCache);
@@ -116,7 +113,6 @@ export abstract class BaseRootFolderSync<TConfig extends InputConfigRootFolder =
       added++;
     }
 
-    // Update changed folders
     for (const { config, server } of diff.changed) {
       this.logger.info(`Updating RootFolder: ${typeof config === "string" ? config : config.path}`);
       const resolvedConfig = await this.resolveRootFolderConfig(config, serverCache);
@@ -324,7 +320,6 @@ export abstract class ProfileAwareRootFolderSync<
     const notAvailableAnymore: TResource[] = [];
     const changed: Array<{ config: TConfig; server: TResource; fieldChanges: FieldChange[] }> = [];
 
-    // Create maps for efficient lookup
     const serverByPath = new Map<string, TResource>();
     serverData.forEach((folder) => {
       if (folder.path) {
@@ -332,16 +327,13 @@ export abstract class ProfileAwareRootFolderSync<
       }
     });
 
-    // Process each config folder
     for (const configFolder of rootFolders) {
       const configPath = typeof configFolder === "string" ? configFolder : configFolder.path;
       const serverFolder = serverByPath.get(configPath);
 
       if (!serverFolder) {
-        // Folder doesn't exist on server
         missingOnServer.push(configFolder);
       } else {
-        // Folder exists, check if configuration matches
         const resolvedConfig = await this.resolveRootFolderConfig(configFolder, serverCache);
         const comparison = this.compareRootFolderConfig(resolvedConfig, serverFolder);
         if (!comparison.equal) {

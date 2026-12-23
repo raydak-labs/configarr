@@ -41,7 +41,3 @@ To use these environment variables, set them in your shell or include them in yo
 
 - For example you change the default path for all configs, repos with the `ROOT_PATH` variables.
   As default it would store them inside the application directory (in the container this is `/app`)
-
-## References
-
-Check the `.env.template` file in the repository [Github](https://github.com/raydak-labs/configarr/blob/main/.env.template)

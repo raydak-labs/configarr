@@ -66,7 +66,6 @@ export class ReadarrClient
     return this.api.v1LanguageList();
   }
 
-  // Quality Management
   getQualityDefinitions() {
     return this.api.v1QualitydefinitionList();
   }
@@ -76,7 +75,6 @@ export class ReadarrClient
     return this.api.v1QualitydefinitionList();
   }
 
-  // Quality Profiles
   getQualityProfiles() {
     return this.api.v1QualityprofileList();
   }
@@ -93,7 +91,6 @@ export class ReadarrClient
     return this.api.v1QualityprofileDelete(Number(id));
   }
 
-  // Custom Formats
   getCustomFormats() {
     return this.api.v1CustomformatList();
   }
@@ -110,7 +107,6 @@ export class ReadarrClient
     return this.api.v1CustomformatDelete(+id);
   }
 
-  // Metadata Profiles
   async getMetadataProfiles() {
     return this.api.v1MetadataprofileList();
   }
@@ -175,7 +171,6 @@ export class ReadarrClient
     return this.api.v1RootfolderDelete(+id);
   }
 
-  // Delay Profiles
   async getDelayProfiles(): Promise<DelayProfileResource[]> {
     return this.api.v1DelayprofileList();
   }
@@ -252,7 +247,6 @@ export class ReadarrClient
     return this.api.v1TagDelete(+id);
   }
 
-  // Download Clients
   async getDownloadClientSchema(): Promise<DownloadClientResource[]> {
     return this.api.v1DownloadclientSchemaList({ redactResponseErrors: true });
   }
@@ -279,7 +273,6 @@ export class ReadarrClient
     return this.api.v1DownloadclientTestCreate(client);
   }
 
-  // Download Client Configuration
   async getDownloadClientConfig(): Promise<DownloadClientConfigResource> {
     return this.api.v1ConfigDownloadclientList();
   }
@@ -288,7 +281,6 @@ export class ReadarrClient
     return this.api.v1ConfigDownloadclientUpdate(id, config);
   }
 
-  // Remote Path Mappings
   async getRemotePathMappings(): Promise<RemotePathMappingResource[]> {
     return this.api.v1RemotepathmappingList();
   }
@@ -305,7 +297,6 @@ export class ReadarrClient
     return this.api.v1RemotepathmappingDelete(+id);
   }
 
-  // System/Health Check
   getSystemStatus(): Promise<SystemResource> {
     return this.api.v1SystemStatusList();
   }

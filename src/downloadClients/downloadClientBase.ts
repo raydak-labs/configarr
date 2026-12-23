@@ -19,7 +19,6 @@ import type {
   ValidationResult,
 } from "./downloadClient.types";
 
-// Constants
 const PRIORITY_MIN = 1;
 const PRIORITY_MAX = 50;
 const NAME_MAX_LENGTH = 100;
@@ -145,7 +144,6 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
     const normalized: Record<string, unknown> = {};
 
     for (const [key, value] of Object.entries(configFields)) {
-      // Convert to camelCase
       const camelKey = snakeToCamel(key);
       normalized[camelKey] = value;
 
@@ -365,7 +363,6 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
     const errors: string[] = [];
     const warnings: string[] = [];
 
-    // Validate type exists in server schema
     const template = this.findImplementationInSchema(schema, config.type);
     if (!template) {
       const availableTypes = schema
@@ -377,7 +374,6 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
       // Validate potentially required fields and configured field names.
       const requiredFields = (template.fields ?? []).filter((f) => f.value === undefined || f.value === null || f.value === "");
 
-      // Normalize config fields to check against schema field names.
       const arrType = this.getArrType();
       const normalizedFields = this.normalizeConfigFields(config.fields || {}, arrType);
       const schemaFieldNames = new Set(
@@ -401,7 +397,6 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
 
       for (const field of requiredFields) {
         const fieldName = field.name;
-        // Check if the field exists in either the original config or normalized fields
         const fieldExists = fieldName && ((config.fields && fieldName in config.fields) || fieldName in normalizedFields);
 
         if (fieldName && !fieldExists) {
@@ -410,7 +405,6 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
       }
     }
 
-    // Validate priority range
     if (config.priority !== undefined && (config.priority < PRIORITY_MIN || config.priority > PRIORITY_MAX)) {
       warnings.push(`Priority ${config.priority} is outside typical range (${PRIORITY_MIN}-${PRIORITY_MAX})`);
     }
@@ -543,7 +537,6 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
     validClients: InputConfigDownloadClient[];
     hasErrors: boolean;
   }> {
-    // Check for duplicate name + type combinations
     const compositeKeyCounts = new Map<string, number>();
     for (const config of configClients) {
       if (config.name && config.type) {
@@ -693,7 +686,6 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
         this.logger.error(message);
         errors.push(message);
 
-        // Provide additional diagnostic information for common issues
         if (errorMessage.includes("in use")) {
           this.logger.warn(`Download client '${client.name ?? "Unknown"}' may be in use by active downloads`);
         }
@@ -720,7 +712,6 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
       return { added: 0, updated: 0, removed: 0, failed: 0, errors: [], diffEntries: [] };
     }
 
-    // Get schema and server clients
     this.logger.debug("Fetching download client schema...");
     const schema = await this.getDownloadClientSchema(serverCache);
 
@@ -729,7 +720,6 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
 
     this.logger.info(`Found ${serverClients.length} download client(s) on server`);
 
-    // Validate configurations
     this.logger.debug("Validating download client configurations...");
     const { validClients, hasErrors } = await this.validateConfigClients(configClients, schema);
 
@@ -745,7 +735,6 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
     // run without writing anything.
     await this.createMissingTags(validClients, serverCache);
 
-    // Calculate diff
     const diff = await this.calculateDiff(validClients, serverClients, serverCache, updatePassword);
     await this.resolveSecretProbes(diff, serverCache);
 

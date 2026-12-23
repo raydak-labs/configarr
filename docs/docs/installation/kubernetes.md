@@ -53,8 +53,6 @@ spec:
               imagePullPolicy: Always
               tty: true # for color support
               envFrom:
-                - configMapRef:
-                    name: common-deployment-environment
                 - secretRef:
                     name: configarr-env
               volumeMounts:
@@ -113,6 +111,8 @@ data:
 ```
 
 ### 3. Deploy the Resources
+
+The manifest expects an existing PersistentVolumeClaim named `media-app-data`; create one or change `claimName`.
 
 Apply the configuration to your cluster:
 

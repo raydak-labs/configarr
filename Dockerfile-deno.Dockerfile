@@ -45,21 +45,3 @@ RUN chmod uga+rw -R ${DENO_DIR}
 # TODO not sure about this
 # Run with dumb-init to not start node with PID=1, since Node.js was not designed to run as PID 1
 CMD ["dumb-init", "deno", "--allow-env", "--allow-read", "--allow-run", "--allow-net", "--allow-sys", "--unstable-sloppy-imports", "index.cjs"]
-
-
-# BUN Sample
-# FROM oven/bun:1.1.30-alpine AS prod
-# WORKDIR /app
-
-# RUN apk add --no-cache libstdc++ dumb-init git
-
-# # TODO maybe in future. Results in breaking change
-# #USER node
-
-# COPY --from=builder /app/bundle.cjs /app/index.cjs
-
-# ENV CONFIG_LOCATION=/app/config/config.yml
-# ENV SECRETS_LOCATION=/app/config/secrets.yml
-
-# # Run with dumb-init to not start node with PID=1, since Node.js was not designed to run as PID 1
-# CMD ["dumb-init", "bun", "index.cjs"]

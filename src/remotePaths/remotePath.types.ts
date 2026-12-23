@@ -21,9 +21,6 @@ export const RemotePathConfigSchema = z.object({
   local_path: z.string().min(1, "Local path is required").regex(ABSOLUTE_OR_DRIVE_PATH_REGEX, `Local path ${PATH_REQUIREMENTS}`),
 });
 
-/**
- * Result of a remote path mapping sync operation
- */
 export interface RemotePathSyncResult {
   created: number;
   updated: number;
@@ -44,9 +41,6 @@ export interface RemotePathMappingResource {
   localPath?: string | null;
 }
 
-/**
- * Internal diff calculation result
- */
 export interface RemotePathDiff {
   toCreate: InputConfigRemotePath[];
   toUpdate: Array<{ id: number; config: InputConfigRemotePath; server: RemotePathMappingResource }>;
