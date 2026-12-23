@@ -1,6 +1,7 @@
 import type { HostConfigResource } from "../__generated__/prowlarr/data-contracts";
 import { ServerCache } from "../cache";
 import { getClient } from "../clients/client";
+import { warnOnBooleanDeleteUnmanaged } from "../configTemplates";
 import { DiffCollector } from "../diffReport/diffCollector";
 import type { InstanceRunResult } from "../diffReport/diffReport.types";
 import { ProwlarrDownloadClientSync } from "../downloadClients/downloadClientProwlarr";
@@ -21,6 +22,7 @@ export class ProwlarrSyncer {
     if (instance.indexer_config !== undefined) {
       throw new ConfigValidationError("indexer_config is not supported on Prowlarr");
     }
+    warnOnBooleanDeleteUnmanaged({ delete_unmanaged_tags: instance.delete_unmanaged_tags }, "instance");
 
     const client = getClient("PROWLARR");
     const diffCollector = new DiffCollector();
