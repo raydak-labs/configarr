@@ -37,7 +37,6 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
     "@hyrious/esbuild-plugin-commonjs": "0.2.6",
-    "@playwright/test": "1.65.1",
     "@types/node": "26.6.11",
     "@vitest/coverage-v8": "5.1.2",
     "esbuild": "0.28.2",

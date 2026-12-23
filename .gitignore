@@ -148,10 +148,6 @@ dist
 
 *.env
 !.env.template
-/test-results/
-/playwright-report/
-/blob-report/
-/playwright/.cache/
 
 config.yml
 secrets.yml
