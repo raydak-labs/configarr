@@ -1289,15 +1289,15 @@ describe("radarr (live)", () => {
       const profile = findNamed(profiles, name);
       const scores = new Map(profile?.formatItems?.map((item) => [item.name, item.score]));
       const templateScores = [...scores].filter(([format, score]) => format !== "e2e-rt" && score !== 0);
-      return { min: profile?.minFormatScore, own: scores.get("e2e-rt"), templateScores: templateScores.length };
+      return { min: profile?.minFormatScore, own: scores.get("e2e-rt"), templateScores: Object.fromEntries(templateScores) };
     };
     const { templateScores } = summary("e2e-main");
-    expect(templateScores).toBeGreaterThan(0);
+    expect(Object.keys(templateScores)).not.toHaveLength(0);
     expect(summary("e2e-main")).toEqual({ min: 3, own: 10, templateScores });
     expect(summary("e2e-kids")).toEqual({ min: 0, own: 0, templateScores });
     expect(summary("e2e-clone")).toEqual({ min: 7, own: 50, templateScores });
     expect(summary("e2e-trash").own).toBe(0);
-    expect(summary("e2e-trash").templateScores).toBeGreaterThan(0);
+    expect(Object.keys(summary("e2e-trash").templateScores)).not.toHaveLength(0);
 
     const second = await syncConfig(config, created.workspace);
     assertPipelineSucceeded(second.result, ["RADARR"]);
