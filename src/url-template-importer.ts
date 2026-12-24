@@ -3,6 +3,7 @@ import yaml from "yaml";
 import { logger } from "./logger";
 import { normalizeTemplateCustomFormats } from "./templateCustomFormats";
 import type { MappedTemplates } from "./types/common.types";
+import { InputConfigArrInstanceSchema } from "./types/config.types";
 import { type TrashQP, TrashQPSchema, type TrashQualityDefinition, TrashQualityDefinitionSchema } from "./types/trashguide.types";
 import { isRecord } from "./validation";
 
@@ -65,6 +66,13 @@ const loadRecyclarrTemplateFromUrl = async (url: string): Promise<MappedTemplate
     // An error or login page answered with HTTP 200 can parse as a plain YAML string.
     if (!isRecord(parsed)) {
       logger.warn(`Template content from URL '${url}' is not a YAML mapping. Ignoring.`);
+      return null;
+    }
+    // A JSON error body, or a TRaSH-Guides template without `source: TRASH`, would merge as an empty template.
+    if (!Object.keys(parsed).some((key) => Object.hasOwn(InputConfigArrInstanceSchema.shape, key))) {
+      logger.warn(
+        `Template content from URL '${url}' has no known template settings. TRaSH-Guides templates need 'source: TRASH'. Ignoring.`,
+      );
       return null;
     }
     const template: MappedTemplates = parsed;

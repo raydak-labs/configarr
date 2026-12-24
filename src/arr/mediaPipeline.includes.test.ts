@@ -140,13 +140,25 @@ describe("media pipeline with an include that could not be loaded", () => {
     expect(report.entries.filter((entry) => entry.action === "delete")).toEqual([]);
   });
 
-  it.each([["root_folders"], ["customFormatDefinitions"]])("deletes nothing when '%s' of a template is unusable", async (section) => {
-    mockKyGet.mockResolvedValue({ text: async () => `${section}: maintenance` });
+  it.each([
+    "root_folders: maintenance",
+    "root_folders: false",
+    "customFormatDefinitions: maintenance",
+    "customFormatDefinitions: false",
+    '{ "message": "Too many requests" }',
+  ])("deletes nothing when the template content is unusable: %s", async (content) => {
+    mockKyGet.mockResolvedValue({ text: async () => content });
 
     const { client } = await run(instance([{ template: TEMPLATE_URL }]));
 
     expect(deletions(client)).toEqual([]);
     expect(client.addRootFolder).toHaveBeenCalledWith(expect.objectContaining({ path: "/own" }));
+  });
+
+  it("treats a blank section of a template as no entries", async () => {
+    mockKyGet.mockResolvedValue({ text: async () => "root_folders:\n#  - /disabled\n" });
+
+    expect(deletions((await run(instance([{ template: TEMPLATE_URL }]))).client)).toContain("deleteRootFolder");
   });
 
   it("names the missing include in one warning and still creates what the config defines", async () => {

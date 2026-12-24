@@ -114,7 +114,7 @@ sonarr:
 
 ### Includes that cannot be loaded <span className="theme-doc-version-badge badge badge--secondary configarr-badge">1.44.1</span> {#missing-includes}
 
-An include can be missing for a run: a URL is not reachable or returns no valid template, or no TRaSH-Guides, Recyclarr or local template has that name. A template whose `root_folders` or `customFormatDefinitions` is not a list counts as missing too, because that part is ignored. Everything the missing part defines would then look unmanaged.
+An include can be missing for a run: a URL is not reachable or returns no valid template, or no TRaSH-Guides, Recyclarr or local template has that name. A URL which answers with something else, like an error page or a TRaSH-Guides template without `source: TRASH`, counts as missing too. So does a template whose `root_folders` or `customFormatDefinitions` is not a list, because that part is ignored. Everything the missing part defines would then look unmanaged.
 
 Configarr therefore **deletes nothing on that instance** as long as one of its includes is missing, and logs a warning that names the include:
 

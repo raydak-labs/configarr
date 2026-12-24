@@ -99,6 +99,16 @@ describe("url-template-importer", () => {
         },
       );
 
+      test.each([
+        ["a JSON error body", { message: "Too many requests" }],
+        ["a TRaSH-Guides profile", { trash_id: "id", name: "Profile", items: [], formatItems: {} }],
+        ["a TRaSH-Guides quality definition", { trash_id: "id", type: "series", qualities: [] }],
+      ])("should reject %s, which has nothing to merge", async (_name, content) => {
+        mockKyGet.mockResolvedValue({ text: async () => JSON.stringify(content) });
+
+        expect(await loadTemplateFromUrl("https://example.com/template.json")).toBeNull();
+      });
+
       test("should transform custom formats with quality_profiles to assign_scores_to", async () => {
         const template: MappedTemplates = {
           custom_formats: [

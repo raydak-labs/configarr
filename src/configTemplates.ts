@@ -180,7 +180,8 @@ const includeRecyclarrTemplate = (
     mergedTemplates.media_naming_api = { ...mergedTemplates.media_naming_api, ...template.media_naming_api };
   }
 
-  if (template.customFormatDefinitions) {
+  // A blank key (null) means no entries; any other value that is not a list is broken content.
+  if (template.customFormatDefinitions != null) {
     if (Array.isArray(template.customFormatDefinitions)) {
       mergedTemplates.customFormatDefinitions = [...(mergedTemplates.customFormatDefinitions || []), ...template.customFormatDefinitions];
     } else {
@@ -188,7 +189,7 @@ const includeRecyclarrTemplate = (
     }
   }
 
-  if (template.root_folders) {
+  if (template.root_folders != null) {
     if (Array.isArray(template.root_folders)) {
       mergedTemplates.root_folders = [...(mergedTemplates.root_folders || []), ...template.root_folders];
     } else {
