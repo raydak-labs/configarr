@@ -1245,6 +1245,17 @@ describe("radarr (live)", () => {
 
   test("renamed includes are independent and clones keep their own settings", async () => {
     const keepCfs = new Set(nonE2eNames(await client.getCustomFormats()));
+    // The templates create formats without the e2e- prefix, which the suite cleanup keeps.
+    onTestFinished(async () => {
+      for (const qp of await client.getQualityProfiles()) {
+        if (qp.id != null && ["e2e-main", "e2e-kids", "e2e-clone", "e2e-trash"].includes(qp.name ?? "")) {
+          await client.deleteQualityProfile(String(qp.id));
+        }
+      }
+      for (const cf of await client.getCustomFormats()) {
+        if (cf.id != null && cf.name && !keepCfs.has(cf.name)) await client.deleteCustomFormat(String(cf.id));
+      }
+    });
     const config = mediaConfig(
       "RADARR",
       {
@@ -1291,13 +1302,6 @@ describe("radarr (live)", () => {
     const second = await syncConfig(config, created.workspace);
     assertPipelineSucceeded(second.result, ["RADARR"]);
     assertDiffUpToDate(second.result, ["RADARR"]);
-
-    for (const name of ["e2e-main", "e2e-kids", "e2e-clone", "e2e-trash"]) {
-      await client.deleteQualityProfile(String(findNamed(profiles, name)?.id));
-    }
-    for (const cf of await client.getCustomFormats()) {
-      if (cf.id != null && cf.name && !keepCfs.has(cf.name)) await client.deleteCustomFormat(String(cf.id));
-    }
   });
 
   test("recyclarr HD Bluray + WEB template include", async () => {
