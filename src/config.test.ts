@@ -2670,20 +2670,24 @@ describe("custom_formats ordering", () => {
       expect(config.metadata_profiles).toHaveLength(1);
     });
 
-    test("keeps the settings of a repeated template when its first download failed", async () => {
+    test("downloads a repeated URL only once", async () => {
       const template = { quality_profiles: [{ ...dummyProfile, name: "WEB" }], metadata_profiles: [{ name: "MP" }] };
-      vi.spyOn(urlImporter, "loadTemplateFromUrl").mockResolvedValueOnce(null).mockResolvedValueOnce(template);
       const url = "https://example.com/web.yml";
+      const include = [
+        { template: url, rename: "Main" },
+        { template: url, rename: "Kids" },
+      ];
+      const load = vi.spyOn(urlImporter, "loadTemplateFromUrl").mockResolvedValueOnce(template).mockResolvedValue(null);
 
-      const { profiles, config } = await merge({
-        include: [
-          { template: url, rename: "Main" },
-          { template: url, rename: "Kids" },
-        ],
-      });
-
-      expect(profiles.map((p) => p.name)).toEqual(["Kids"]);
+      const { profiles, config } = await merge({ include });
+      expect(profiles.map((p) => p.name)).toEqual(["Main", "Kids"]);
       expect(config.metadata_profiles).toEqual([{ name: "MP" }]);
+      expect(load).toHaveBeenCalledTimes(1);
+
+      // A failed download fails for every include of the URL, instead of leaving out only some of the profiles.
+      load.mockReset().mockResolvedValueOnce(null).mockResolvedValue(template);
+      expect((await merge({ include })).profiles).toEqual([]);
+      expect(load).toHaveBeenCalledTimes(1);
     });
 
     test("lets the last include win when a template is repeated without rename", async () => {

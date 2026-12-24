@@ -419,8 +419,14 @@ export const includeTemplateOrderDefault = async (
 
   // Load URLs first so quality definitions resolve in any include order.
   const urlTemplates: { include: InputConfigIncludeItem; template: MappedTemplates | TrashQP | TrashQualityDefinition }[] = [];
+  // One download per URL, so repeated includes never see different versions or only partly fail.
+  const downloads = new Map<string, Awaited<ReturnType<typeof loadTemplateFromUrl>>>();
   for (const e of mappedIncludes.url) {
-    const resolvedTemplate = await loadTemplateFromUrl(e.template, e.source);
+    const downloadKey = `${e.source === "TRASH"} ${e.template}`;
+    if (!downloads.has(downloadKey)) {
+      downloads.set(downloadKey, await loadTemplateFromUrl(e.template, e.source));
+    }
+    const resolvedTemplate = downloads.get(downloadKey);
     if (resolvedTemplate == null) {
       logger.warn(`Failed to load template from URL: '${e.template}'`);
       continue;
