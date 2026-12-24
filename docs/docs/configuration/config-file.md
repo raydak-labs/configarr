@@ -630,6 +630,7 @@ sonarr:
 Notes:
 
 - not supported in templates and will therefore not be merged!
+- renames run one after another; unknown profiles are logged as a warning, or stop the run with `CONFIGARR_ENFORCE_CONFIG_VALIDATION=true`
 - rename order will be displayed in `DEBUG` log like: `DEBUG [16:37:09.377]: Will rename quality profiles in this order: 'ExampleProfile' -> 'RenamedExampleProfile','[German] HD Bluray + WEB' -> 'RenamedProfile'`
 - **experimental**, available since `v1.10.0`
 

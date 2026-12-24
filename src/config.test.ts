@@ -2427,7 +2427,10 @@ describe("custom_formats ordering", () => {
   });
 
   describe("cloneQualityProfiles", () => {
-    type CloneInstance = Pick<InputConfigArrInstance, "cloneQualityProfiles" | "custom_formats" | "quality_profiles">;
+    type CloneInstance = Pick<
+      InputConfigArrInstance,
+      "cloneQualityProfiles" | "renameQualityProfiles" | "custom_formats" | "quality_profiles"
+    >;
 
     const source = { ...dummyProfile, name: "source", min_format_score: 1 };
     const assign = (name: string, score?: number) => ({ trash_ids: ["test-cf"], assign_scores_to: [{ name, score }] });
@@ -2504,6 +2507,19 @@ describe("custom_formats ordering", () => {
       expect(merged.profile("clone-of-clone")).toMatchObject({ min_format_score: 7, qualities: source.qualities });
       expect(merged.score("clone-of-clone")).toBe(-500);
       expect(merged.score("source")).toBe(10);
+    });
+
+    test("runs after renameQualityProfiles", async () => {
+      const merged = await merge({
+        renameQualityProfiles: [{ from: "source", to: "renamed" }],
+        cloneQualityProfiles: [{ from: "renamed", to: "clone" }],
+        quality_profiles: [source],
+        custom_formats: [assign("source", 10)],
+      });
+
+      expect(merged.profile("source")).toBeUndefined();
+      expect(merged.profile("clone")?.qualities).toEqual(source.qualities);
+      expect(merged.score("clone")).toBe(10);
     });
 
     test("does not reset scores of a clone when the source disables it", async () => {
