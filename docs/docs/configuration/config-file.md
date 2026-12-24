@@ -638,10 +638,11 @@ Notes:
 Support has been added to allow cloning quality profiles.
 This is useful if you use existing templates for example from TRaSH-Guides but want to duplicate and slightly adjust some Custom Format scores or mappings.
 
-We achieve the clone by duplicating all quality profiles and duplicating all profile references in the custom formats.
+A clone gets everything its source profile ends up with: settings and Custom Format scores from templates **and** from your instance config.
+Anything you set for the clone by name always wins, wherever you write it.
 
 :::tip
-The **ordering** of `rename` and `clone` is important. At the moment we `rename` first and then `clone`!
+`renameQualityProfiles` runs before `cloneQualityProfiles`. Use the new name in `from` if you rename the source.
 :::
 
 ```yml
@@ -655,13 +656,28 @@ sonarr:
     cloneQualityProfiles:
       - from: ExampleProfile # must be the exact name of the existing profile
         to: ClonedProfile1 # will be the new profile
+
+    quality_profiles:
+      - name: ClonedProfile1 # only list what differs from the source
+        min_format_score: 200
+
+    custom_formats:
+      - trash_ids:
+          - 0d7824bb924701997f874e7ff7d4844a # TrueHD ATMOS
+        assign_scores_to:
+          - name: ExampleProfile
+            score: 25
+          - name: ClonedProfile1
+            score: 0 # without this line the clone also gets 25
 ```
 
 Notes:
 
 - not supported in templates and will therefore not be merged!
+- a clone can be the source of another clone, in any order
+- if several entries share the same `to`, the clone combines all sources and later entries win
+- unknown sources and loops are logged as a warning, or stop the run with `CONFIGARR_ENFORCE_CONFIG_VALIDATION=true`
 - clone order will be displayed in `DEBUG` log
-- custom format scores are copied from the source profile; a score set for the cloned profile in the same `custom_formats` entry or a later one overrides the copied score
 - **experimental**, available since `v1.10.0`
 
 ## Custom Formats Definitions {#custom-format-definitions}
