@@ -4,7 +4,7 @@
  * One file per *arr, each with its own literal payloads - the YAML differs per app, and a
  * shared factory would hide that behind branches. Shared code stays in `helpers.ts`.
  */
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, onTestFinished, test } from "vitest";
 import { LidarrClient } from "../../src/clients/lidarr-client";
 import { DelayProfileLidarrSync, type LidarrDelayProfile } from "../../src/delayProfiles/delayProfileLidarr";
 import { InputConfigDelayProfileSchema } from "../../src/types/config.types";
@@ -164,6 +164,42 @@ describe("lidarr (live)", () => {
     );
     assertPipelineSucceeded(deleted.result, ["LIDARR"]);
     expect(findNamed(await client.getQualityProfiles(), "e2e-qp")).toBeUndefined();
+  });
+
+  test("a cloned quality profile keeps its own settings", async () => {
+    const config = mediaConfig(
+      "LIDARR",
+      {
+        cloneQualityProfiles: [{ from: "e2e-qp", to: "e2e-clone" }],
+        // The clone stands before its source on purpose: its settings must win regardless of the order.
+        quality_profiles: [{ name: "e2e-clone", min_format_score: 7 }, qualityProfile(3)],
+        custom_formats: [
+          { trash_ids: ["e2e-rt"], assign_scores_to: [{ name: "e2e-clone", score: 50 }] },
+          { trash_ids: ["e2e-rt"], assign_scores_to: [{ name: "e2e-qp", score: 10 }] },
+        ],
+      },
+      { customFormatDefinitions: [e2eCustomFormatDefinition()] },
+    );
+    onTestFinished(async () => {
+      for (const qp of await client.getQualityProfiles()) {
+        if (qp.id != null && ["e2e-qp", "e2e-clone"].includes(qp.name ?? "")) await client.deleteQualityProfile(String(qp.id));
+      }
+    });
+
+    const created = await syncConfig(config);
+    assertPipelineSucceeded(created.result, ["LIDARR"]);
+
+    const profiles = await client.getQualityProfiles();
+    const summary = (name: string) => {
+      const profile = findNamed(profiles, name);
+      return { min: profile?.minFormatScore, score: profile?.formatItems?.find((item) => item.name === "e2e-rt")?.score };
+    };
+    expect(summary("e2e-qp")).toEqual({ min: 3, score: 10 });
+    expect(summary("e2e-clone")).toEqual({ min: 7, score: 50 });
+
+    const second = await syncConfig(config, created.workspace);
+    assertPipelineSucceeded(second.result, ["LIDARR"]);
+    assertDiffUpToDate(second.result, ["LIDARR"]);
   });
 
   test("quality profile groups keep their server ids across config reorders", async () => {
