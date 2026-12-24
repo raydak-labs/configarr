@@ -216,6 +216,18 @@ describe("DelayProfiles", () => {
 
       expect(diff).toMatchObject({ additionalProfilesChanged: true, missingTags: ["new"] });
     });
+
+    test("does not delete a profile that was added after the diff", async () => {
+      delayApi.getDelayProfiles.mockResolvedValue([
+        { id: 1, order: 5, tags: [] },
+        { id: 2, order: 1, tags: [1] },
+      ]);
+
+      await sonarrDelay().recreateAdditionalFromConfig(config.additional, [{ id: 3, label: "new" }], { skipDeletions: true });
+
+      expect(delayApi.deleteDelayProfile).not.toHaveBeenCalled();
+      expect(delayApi.createDelayProfile).toHaveBeenCalledWith(expect.objectContaining({ order: 2, tags: [3] }));
+    });
   });
 
   test("should require new tags to be created", async () => {

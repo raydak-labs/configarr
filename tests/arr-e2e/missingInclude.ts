@@ -13,6 +13,7 @@ import {
   nonE2eLabels,
   nonE2eNames,
   syncConfig,
+  waitUntil,
 } from "./helpers";
 
 const BASE_RELEASE = "e2e-include-base";
@@ -65,7 +66,9 @@ export async function expectMissingIncludeDeletesNothing(
 
   const blackhole = blackholeFromSchema(await client.getDownloadClientSchema());
   expect(blackhole, "TorrentBlackhole/UsenetBlackhole schema").toBeTruthy();
-  const remote_paths = (await client.getRemotePathMappings()).map((mapping) => ({
+  // A mapping of its own: a non-empty list deletes unlisted mappings without an opt-in.
+  const ownPath = { host: "e2e-own-host", remote_path: "/downloads", local_path: E2E_ROOT_A };
+  const serverPaths = (await client.getRemotePathMappings()).map((mapping) => ({
     host: mapping.host ?? "",
     remote_path: mapping.remotePath ?? "",
     local_path: mapping.localPath ?? "",
@@ -102,7 +105,7 @@ export async function expectMissingIncludeDeletesNothing(
     delete_unmanaged_tags: cleanup(nonE2eLabels(await client.getTags())),
     download_clients: {
       delete_unmanaged: cleanup(nonE2eNames(await client.getDownloadClients())),
-      remote_paths,
+      remote_paths: [...serverPaths, ownPath],
       delete_unmanaged_remote_paths: true,
     },
     notifications: { delete_unmanaged: cleanup(nonE2eNames(await client.getNotifications())) },
@@ -124,13 +127,15 @@ export async function expectMissingIncludeDeletesNothing(
 
   const complete = await syncConfig(config);
   assertPipelineSucceeded(complete.result, [kind]);
+  const isMapped = async (host: string) => (await client.getRemotePathMappings()).some((mapping) => mapping.host === host);
+  await waitUntil(async () => (await isMapped("e2e-host")) && (await isMapped(ownPath.host)));
   const before = await others();
   expect(before).toMatchObject({
     customFormats: expect.arrayContaining(["e2e-rt"]),
     qualityProfiles: expect.arrayContaining(["e2e-qp"]),
     tags: expect.arrayContaining(["e2e-include-tag"]),
     downloadClients: expect.arrayContaining(["e2e-blackhole"]),
-    remotePaths: expect.arrayContaining(["e2e-host"]),
+    remotePaths: expect.arrayContaining(["e2e-host", ownPath.host]),
     notifications: expect.arrayContaining(["e2e-notification"]),
   });
   expect(before.delayProfiles.length).toBeGreaterThan(1);

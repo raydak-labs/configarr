@@ -266,7 +266,7 @@ export const runMediaSyncToQualityProfiles = async <T extends MediaArrType>(
   const config = skipDeletions ? withoutDeletions(mergedConfig) : mergedConfig;
   if (skipDeletions) {
     logger.warn(
-      `Skipping all deletions for ${arrType} - ${instanceName}: could not load include(s) '${failedIncludes.join("', '")}', so their resources would look unmanaged. Creates and updates continue.`,
+      `Skipping all deletions for ${arrType} - ${instanceName}: could not fully load include(s) '${failedIncludes.join("', '")}', so their resources would look unmanaged. Creates and updates continue.`,
     );
   }
   // A template can set media_type, so rebuild the media-dependent syncs from the merged value.
@@ -584,7 +584,7 @@ export const completeMediaSync = async <T extends MediaArrType>(ctx: MediaSyncCo
         if (delayProfilesDiff.additionalProfilesChanged && delayProfilesDiff.additionalProfiles) {
           logger.info(`Updating additional DelayProfiles (deleting old ones and recreate all) ...`);
 
-          await delaySync.recreateAdditionalFromConfig(delayProfilesDiff.additionalProfiles, serverCache.tags);
+          await delaySync.recreateAdditionalFromConfig(delayProfilesDiff.additionalProfiles, serverCache.tags, { skipDeletions });
         }
 
         logger.info(`Successfully synched delay profiles.`);
@@ -630,7 +630,7 @@ export const completeMediaSync = async <T extends MediaArrType>(ctx: MediaSyncCo
   ) {
     logger.debug(`[DEBUG] About to sync remote paths for ${arrType}. Count: ${config.download_clients.remote_paths.length}`);
     try {
-      const remotePathsResult = await syncRemotePaths(client, arrType, config);
+      const remotePathsResult = await syncRemotePaths(client, arrType, config, { skipDeletions });
       collector.add(remotePathsResult.diffEntries);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);

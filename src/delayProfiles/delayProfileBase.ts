@@ -262,8 +262,9 @@ export abstract class BaseDelayProfileSync<T extends DelayProfileShared> {
     await this.updateOnServer(id, this.mapToServer(profile, tags));
   }
 
-  async recreateAdditionalFromConfig(profiles: InputConfigDelayProfile[], tags: Tag[]) {
-    await this.deleteAdditional();
+  async recreateAdditionalFromConfig(profiles: InputConfigDelayProfile[], tags: Tag[], { skipDeletions = false }: DeletionOptions = {}) {
+    // The diff only gets here with `skipDeletions` when the server had none; one added since then must stay.
+    if (!skipDeletions) await this.deleteAdditional();
     for (const profile of profiles) {
       await this.createOnServer(this.mapToServer(profile, tags));
     }

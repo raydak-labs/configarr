@@ -105,10 +105,13 @@ const includeRecyclarrTemplate = (
     mergedTemplates,
     trashCFGroupMapping,
     cfGroupOptions,
+    failInclude,
   }: {
     mergedTemplates: MappedMergedTemplates;
     trashCFGroupMapping: TrashCFGroupMapping;
     cfGroupOptions?: TransformTrashCFGroupsOptions;
+    /** Reports content that had to be dropped, so its resources are not mistaken for unmanaged ones. */
+    failInclude: (message: string) => void;
   },
 ) => {
   warnOnBooleanDeleteUnmanaged(template, "template");
@@ -181,7 +184,7 @@ const includeRecyclarrTemplate = (
     if (Array.isArray(template.customFormatDefinitions)) {
       mergedTemplates.customFormatDefinitions = [...(mergedTemplates.customFormatDefinitions || []), ...template.customFormatDefinitions];
     } else {
-      logger.warn(`CustomFormatDefinitions in template must be an array. Ignoring.`);
+      failInclude(`CustomFormatDefinitions in template must be an array. Ignoring.`);
     }
   }
 
@@ -189,7 +192,7 @@ const includeRecyclarrTemplate = (
     if (Array.isArray(template.root_folders)) {
       mergedTemplates.root_folders = [...(mergedTemplates.root_folders || []), ...template.root_folders];
     } else {
-      logger.warn(`Root folders in template must be an array. Ignoring.`);
+      failInclude(`Root folders in template must be an array. Ignoring.`);
     }
   }
 
@@ -314,7 +317,7 @@ const applyQualityDefinitionFromInclude = (
   logger.info(`QualityDefinition: Applied '${qd.type}' from include (${qualities.length} qualities).`);
 };
 
-/** Merges all includes and returns the ones that could not be loaded; their content is missing from the merge. */
+/** Merges all includes and returns the ones that could not be (fully) loaded; their content is missing from the merge. */
 export const includeTemplateOrderDefault = async (
   include: InputConfigIncludeItem[],
   {
@@ -365,6 +368,14 @@ export const includeTemplateOrderDefault = async (
     alreadyMerged.add(item.template);
     return isRepeated ? profilePartsOnly(renamed) : renamed;
   };
+
+  const includeRecyclarr = (template: MappedTemplates, item: InputConfigIncludeItem) =>
+    includeRecyclarrTemplate(prepareTemplate(template, item), {
+      mergedTemplates,
+      trashCFGroupMapping,
+      cfGroupOptions,
+      failInclude: (message) => failInclude(item, `Include '${item.template}': ${message}`),
+    });
 
   const mappedIncludes = include.reduce<{
     local: InputConfigIncludeItem[];
@@ -466,11 +477,7 @@ export const includeTemplateOrderDefault = async (
         });
       }
     } else {
-      includeRecyclarrTemplate(prepareTemplate(resolvedTemplate as MappedTemplates, e), {
-        mergedTemplates,
-        trashCFGroupMapping,
-        cfGroupOptions,
-      });
+      includeRecyclarr(resolvedTemplate as MappedTemplates, e);
     }
   }
 
@@ -501,14 +508,14 @@ export const includeTemplateOrderDefault = async (
     if (resolvedTemplate == null) {
       return;
     }
-    includeRecyclarrTemplate(prepareTemplate(resolvedTemplate, e), { mergedTemplates, trashCFGroupMapping, cfGroupOptions });
+    includeRecyclarr(resolvedTemplate, e);
   });
   mappedIncludes.local.forEach((e) => {
     const resolvedTemplate = local.get(e.template);
     if (resolvedTemplate == null) {
       return;
     }
-    includeRecyclarrTemplate(prepareTemplate(resolvedTemplate, e), { mergedTemplates, trashCFGroupMapping, cfGroupOptions });
+    includeRecyclarr(resolvedTemplate, e);
   });
 
   return { failedIncludes: [...failedIncludes] };

@@ -114,12 +114,12 @@ sonarr:
 
 ### Includes that cannot be loaded <span className="theme-doc-version-badge badge badge--secondary configarr-badge">1.44.1</span> {#missing-includes}
 
-An include can be missing for a run: a URL is not reachable or returns no valid template, or no TRaSH-Guides, Recyclarr or local template has that name. Everything this template defines would then look unmanaged.
+An include can be missing for a run: a URL is not reachable or returns no valid template, or no TRaSH-Guides, Recyclarr or local template has that name. A template whose `root_folders` or `customFormatDefinitions` is not a list counts as missing too, because that part is ignored. Everything the missing part defines would then look unmanaged.
 
 Configarr therefore **deletes nothing on that instance** as long as one of its includes is missing, and logs a warning that names the include:
 
 - every `delete_unmanaged_*` / `delete_unmanaged` setting is ignored for the run
-- root folders and release profiles which are not in the config stay on the server
+- root folders, release profiles and remote path mappings which are not in the config stay on the server
 - existing additional delay profiles stay unchanged, because changing them means deleting and recreating them
 - a dry run reports no deletions either
 

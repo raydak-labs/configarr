@@ -54,6 +54,7 @@ const createClient = () => ({
   getDownloadClients: vi.fn(async () => [{ id: 17, name: "Template Client" }]),
   deleteDownloadClient: vi.fn(async () => undefined),
   getRemotePathMappings: vi.fn(async () => [{ id: 19, host: "template", remotePath: "/remote/", localPath: "/local/" }]),
+  createRemotePathMapping: vi.fn(async () => undefined),
   deleteRemotePathMapping: vi.fn(async () => undefined),
   getNotificationSchema: vi.fn(async () => []),
   getNotifications: vi.fn(async () => [{ id: 20, name: "Template Notification" }]),
@@ -69,7 +70,7 @@ type FakeClient = ReturnType<typeof createClient>;
 
 const cleanup = { enabled: true };
 
-/** Opts into every cleanup and sets the three features that delete without an opt-in. */
+/** Opts into every cleanup and sets the four features that delete without an opt-in. */
 const instance = (include?: InputConfigArrInstance["include"]): InputConfigArrInstance => ({
   base_url: "http://lidarr:8686",
   api_key: "test",
@@ -81,7 +82,11 @@ const instance = (include?: InputConfigArrInstance["include"]): InputConfigArrIn
   root_folders: [{ path: "/own", name: "own", metadata_profile: "Template Metadata", quality_profile: "Template Profile" }],
   delay_profiles: { additional: [{ order: 2, tags: ["own-tag"] }] },
   release_profiles: [{ required: ["own"] }],
-  download_clients: { delete_unmanaged: cleanup, remote_paths: [], delete_unmanaged_remote_paths: true },
+  download_clients: {
+    delete_unmanaged: cleanup,
+    remote_paths: [{ host: "own", remote_path: "/remote/", local_path: "/local/" }],
+    delete_unmanaged_remote_paths: true,
+  },
   notifications: { delete_unmanaged: cleanup },
 });
 
@@ -135,12 +140,22 @@ describe("media pipeline with an include that could not be loaded", () => {
     expect(report.entries.filter((entry) => entry.action === "delete")).toEqual([]);
   });
 
+  it.each([["root_folders"], ["customFormatDefinitions"]])("deletes nothing when '%s' of a template is unusable", async (section) => {
+    mockKyGet.mockResolvedValue({ text: async () => `${section}: maintenance` });
+
+    const { client } = await run(instance([{ template: TEMPLATE_URL }]));
+
+    expect(deletions(client)).toEqual([]);
+    expect(client.addRootFolder).toHaveBeenCalledWith(expect.objectContaining({ path: "/own" }));
+  });
+
   it("names the missing include in one warning and still creates what the config defines", async () => {
     const { client, errors } = await run(instance([{ template: TEMPLATE_URL }]));
 
     expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/^Skipping all deletions for LIDARR - test: .*templates\.example\.com/));
     expect(client.addRootFolder).toHaveBeenCalledWith(expect.objectContaining({ path: "/own" }));
     expect(client.createReleaseProfile).toHaveBeenCalledOnce();
+    expect(client.createRemotePathMapping).toHaveBeenCalledWith(expect.objectContaining({ host: "own" }));
     // Creating it would replace the additional profile on the server.
     expect(client.createDelayProfile).not.toHaveBeenCalled();
     expect(errors).toEqual([]);
