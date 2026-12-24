@@ -4,6 +4,7 @@ import type { DiffEntry, FieldChange } from "../diffReport/diffReport.types";
 import { getEnvs } from "../env";
 import { logger } from "../logger";
 import { buildTagPlaceholders, ensureTags, resolveTagNames } from "../tags/tags";
+import type { DeletionOptions } from "../types/common.types";
 import type { InputConfigRootFolder } from "../types/config.types";
 import { compareObjectsCarr } from "../util";
 import { ConfigValidationError } from "../validation";
@@ -79,12 +80,23 @@ export abstract class BaseRootFolderSync<TConfig extends InputConfigRootFolder =
     return this.getApi().deleteRootFolder(id);
   }
 
-  async syncRootFolders(rootFolders: TConfig[], serverCache: ServerCache): Promise<RootFolderSyncResult> {
-    const diff = await this.calculateDiff(rootFolders, serverCache);
+  async syncRootFolders(
+    rootFolders: TConfig[],
+    serverCache: ServerCache,
+    { skipDeletions = false }: DeletionOptions = {},
+  ): Promise<RootFolderSyncResult> {
+    // Lenient validation lets broken entries through, and creating them fails only after the old folder is deleted.
+    const paths = rootFolders.map((folder): unknown => (typeof folder === "string" ? folder : folder?.path));
+    if (!paths.every((path) => typeof path === "string" && path.trim() !== "")) {
+      throw new ConfigValidationError("Every entry of 'root_folders' needs a 'path' that is a non-empty string.");
+    }
 
-    if (!diff) {
+    const fullDiff = await this.calculateDiff(rootFolders, serverCache);
+
+    if (!fullDiff) {
       return { added: 0, removed: 0, updated: 0, diffEntries: [] };
     }
+    const diff = skipDeletions ? { ...fullDiff, notAvailableAnymore: [] } : fullDiff;
 
     const diffEntries = rootFolderDiffToDiffEntries(diff);
 

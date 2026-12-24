@@ -84,7 +84,7 @@ import { validateChaptarrRootFolderFields } from "../rootFolder/rootFolderChapta
 import { TagDeletionError } from "../tags/tag.types";
 import { deleteUnmanagedInstanceTags, ensureTags, loadServerTags, syncInstanceTags } from "../tags/tags";
 import { getTelemetryInstance, Telemetry } from "../telemetry";
-import type { MediaArrType } from "../types/common.types";
+import type { DeletionOptions, MediaArrType } from "../types/common.types";
 import {
   HostConfigSchema,
   IndexerConfigSchema,
@@ -99,6 +99,7 @@ import {
 import type { TrashQualityDefinitionQuality } from "../types/trashguide.types";
 import { syncUiConfig, uiConfigDiffToDiffEntries } from "../uiConfigs/uiConfigSyncer";
 import { ConfigValidationError } from "../validation";
+import { withoutDeletions } from "./withoutDeletions";
 
 /**
  * The generated resource each *arr client returns for a feature. This is what binds a
@@ -164,11 +165,16 @@ type MediaArrResources = {
 export type MediaFeatureSyncs<T extends MediaArrType = MediaArrType> = {
   hostConfig?: { validate(config: HostConfig, version: string | undefined | null): void; sync(config: HostConfig): Promise<DiffEntry[]> };
   importLists?: {
-    validateConfig(config: NonNullable<MergedConfigInstance["import_lists"]>, instance: MergedConfigInstance): Promise<void>;
+    validateConfig(
+      config: NonNullable<MergedConfigInstance["import_lists"]>,
+      instance: MergedConfigInstance,
+      options?: DeletionOptions,
+    ): Promise<void>;
     sync(
       config: NonNullable<MergedConfigInstance["import_lists"]>,
       cache: ServerCache,
       instance: MergedConfigInstance,
+      options?: DeletionOptions,
     ): Promise<DiffEntry[]>;
   };
 
@@ -204,6 +210,8 @@ export type MediaSyncContext<T extends MediaArrType = MediaArrType> = {
   collector: DiffCollector;
   syncs: MediaFeatureSyncs<T>;
   qualityDefinitionDefaults: TrashQualityDefinitionQuality[];
+  /** Only for features that delete without an opt-in: `config` already has the opt-in cleanups turned off. */
+  skipDeletions: boolean;
 };
 
 export type MediaSyncToQualityProfilesArgs<T extends MediaArrType = MediaArrType> = {
@@ -249,11 +257,18 @@ export const runMediaSyncToQualityProfiles = async <T extends MediaArrType>(
 
   logger.info(`Server objects: CustomFormats ${serverCFs.length}`);
 
-  const { config } = await mergeConfigsAndTemplates(globalConfig, instanceConfig, arrType, {
+  const { config: mergedConfig, failedIncludes } = await mergeConfigsAndTemplates(globalConfig, instanceConfig, arrType, {
     supportsProfileQualitySizes,
     mediaManagement: syncs.mm,
     qualityDefinitions: serverQD,
   });
+  const skipDeletions = failedIncludes.length > 0;
+  const config = skipDeletions ? withoutDeletions(mergedConfig) : mergedConfig;
+  if (skipDeletions) {
+    logger.warn(
+      `Skipping all deletions for ${arrType} - ${instanceName}: could not fully load include(s) '${failedIncludes.join("', '")}', so their resources would look unmanaged. Creates and updates continue.`,
+    );
+  }
   // A template can set media_type, so rebuild the media-dependent syncs from the merged value.
   if (args.mediaSyncs) Object.assign(syncs, args.mediaSyncs(config.media_type));
   const { mm: mmSync, qp: qpSync } = syncs;
@@ -302,7 +317,9 @@ export const runMediaSyncToQualityProfiles = async <T extends MediaArrType>(
   await qpSync.validateConfig(config);
   await mmSync.validateConfig(config.media_management);
   await syncs.releaseProfiles.validateConfig(config.release_profiles ?? []);
-  if (config.import_lists && syncs.importLists) await syncs.importLists.validateConfig(config.import_lists, config);
+  if (config.import_lists && syncs.importLists) {
+    await syncs.importLists.validateConfig(config.import_lists, config, { skipDeletions });
+  }
 
   if (Telemetry.isEnabled()) {
     getTelemetryInstance().trackInstanceConfig(config, arrType);
@@ -512,7 +529,7 @@ export const runMediaSyncToQualityProfiles = async <T extends MediaArrType>(
     }
   }
 
-  return { arrType, instanceName, client, config, serverCache, collector, syncs, qualityDefinitionDefaults };
+  return { arrType, instanceName, client, config, serverCache, collector, syncs, qualityDefinitionDefaults, skipDeletions };
 };
 
 /**
@@ -521,13 +538,13 @@ export const runMediaSyncToQualityProfiles = async <T extends MediaArrType>(
  * that did not stop the remaining stages.
  */
 export const completeMediaSync = async <T extends MediaArrType>(ctx: MediaSyncContext<T>): Promise<InstanceRunResult> => {
-  const { arrType, instanceName, client, config, serverCache, collector, syncs } = ctx;
+  const { arrType, instanceName, client, config, serverCache, collector, syncs, skipDeletions } = ctx;
   const delaySync = syncs.delay;
   const errors: string[] = [];
 
   const rootFolderResult = !config.root_folders
     ? { added: 0, removed: 0, updated: 0, diffEntries: [] }
-    : await syncs.root.syncRootFolders(config.root_folders, serverCache);
+    : await syncs.root.syncRootFolders(config.root_folders, serverCache, { skipDeletions });
   collector.add(rootFolderResult.diffEntries);
 
   if (
@@ -536,7 +553,7 @@ export const completeMediaSync = async <T extends MediaArrType>(ctx: MediaSyncCo
   ) {
     logger.debug(`Config 'delay_profiles' not specified. Ignoring.`);
   } else {
-    const delayProfilesDiff = await delaySync.calculateDiff(config.delay_profiles, serverCache.tags);
+    const delayProfilesDiff = await delaySync.calculateDiff(config.delay_profiles, serverCache.tags, { skipDeletions });
 
     if (delayProfilesDiff) {
       collector.add(delayProfilesToDiffEntries(delayProfilesDiff));
@@ -567,7 +584,7 @@ export const completeMediaSync = async <T extends MediaArrType>(ctx: MediaSyncCo
         if (delayProfilesDiff.additionalProfilesChanged && delayProfilesDiff.additionalProfiles) {
           logger.info(`Updating additional DelayProfiles (deleting old ones and recreate all) ...`);
 
-          await delaySync.recreateAdditionalFromConfig(delayProfilesDiff.additionalProfiles, serverCache.tags);
+          await delaySync.recreateAdditionalFromConfig(delayProfilesDiff.additionalProfiles, serverCache.tags, { skipDeletions });
         }
 
         logger.info(`Successfully synched delay profiles.`);
@@ -578,7 +595,7 @@ export const completeMediaSync = async <T extends MediaArrType>(ctx: MediaSyncCo
   if (config.release_profiles === undefined) {
     logger.debug(`Config 'release_profiles' not specified. Ignoring.`);
   } else {
-    const releaseProfilesResult = await syncs.releaseProfiles.sync(config.release_profiles, serverCache);
+    const releaseProfilesResult = await syncs.releaseProfiles.sync(config.release_profiles, serverCache, { skipDeletions });
     collector.add(releaseProfilesResult.diffEntries);
   }
 
@@ -613,7 +630,7 @@ export const completeMediaSync = async <T extends MediaArrType>(ctx: MediaSyncCo
   ) {
     logger.debug(`[DEBUG] About to sync remote paths for ${arrType}. Count: ${config.download_clients.remote_paths.length}`);
     try {
-      const remotePathsResult = await syncRemotePaths(client, arrType, config);
+      const remotePathsResult = await syncRemotePaths(client, arrType, config, { skipDeletions });
       collector.add(remotePathsResult.diffEntries);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
@@ -627,7 +644,9 @@ export const completeMediaSync = async <T extends MediaArrType>(ctx: MediaSyncCo
     );
   }
 
-  if (config.import_lists && syncs.importLists) collector.add(await syncs.importLists.sync(config.import_lists, serverCache, config));
+  if (config.import_lists && syncs.importLists) {
+    collector.add(await syncs.importLists.sync(config.import_lists, serverCache, config, { skipDeletions }));
+  }
   if (config.indexer_settings && syncs.indexerSettings)
     collector.add(await syncIndexerSettings(syncs.indexerSettings, config.indexer_settings, config));
   if (config.indexer_config && syncs.indexerConfig) {

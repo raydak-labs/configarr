@@ -41,6 +41,11 @@ export type MappedTemplates = Partial<
 
 export type MappedMergedTemplates = MappedTemplates & Required<Pick<MappedTemplates, "custom_formats" | "quality_profiles">>;
 
+export type DeletionOptions = {
+  /** Set when an include could not be loaded, so the config is incomplete. */
+  skipDeletions?: boolean;
+};
+
 export const ArrTypeConst = ["RADARR", "SONARR", "WHISPARR", "READARR", "CHAPTARR", "LIDARR", "PROWLARR", "SEERR"] as const;
 export type ArrType = (typeof ArrTypeConst)[number];
 export type MediaArrType = Exclude<ArrType, "PROWLARR" | "SEERR">;

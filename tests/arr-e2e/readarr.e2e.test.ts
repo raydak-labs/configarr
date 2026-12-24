@@ -39,6 +39,7 @@ import {
   teardown,
   waitUntil,
 } from "./helpers";
+import { expectMissingIncludeDeletesNothing } from "./missingInclude";
 
 const qualityProfile = (min_format_score = 0) => ({
   name: "e2e-qp",
@@ -640,5 +641,23 @@ describe("readarr (live)", () => {
     const run = await syncConfig(mediaConfig("READARR", { media_type: "ebook" }));
     expect(run.result.exitCode).not.toBe(0);
     expect(run.result.stdout + run.result.stderr).toContain("media_type is supported only by Chaptarr");
+  });
+
+  test("a missing include deletes nothing", async () => {
+    const preserved = await preservedRootFolderObjects(client);
+    const ignore = [...new Set([...nonE2eNames(await client.getMetadataProfiles()), "None"])];
+    await expectMissingIncludeDeletesNothing("READARR", client, {
+      template: {
+        quality_profiles: [qualityProfile()],
+        metadata_profiles: [metadataProfile()],
+        delay_profiles: { default: delayDefault(1), additional: [{ ...delayDefault(1), order: 1, tags: ["e2e-delay"] }] },
+        root_folders: [rootFolder(E2E_ROOT_B, "e2e-root-b")],
+      },
+      instance: {
+        root_folders: [rootFolder(E2E_ROOT_A, "e2e-root"), ...preserved],
+        delete_unmanaged_metadata_profiles: { enabled: true, ignore },
+      },
+      extraNames: async () => (await client.getMetadataProfiles()).map((profile) => profile.name ?? ""),
+    });
   });
 });

@@ -6,6 +6,7 @@ import { logger } from "../logger";
 import { renderTags } from "../tags/renderTags";
 import type { Tag, TagResolveOptions } from "../tags/tag.types";
 import { buildTagPlaceholders, ensureTags, resolveTagNames } from "../tags/tags";
+import type { DeletionOptions } from "../types/common.types";
 import type { InputConfigReleaseProfile } from "../types/config.types";
 import { ConfigValidationError } from "../validation";
 import type { MappedReleaseProfile, ReleaseProfileShared, ReleaseProfileSyncResult, ReleaseProfilesDiff } from "./releaseProfile.types";
@@ -279,10 +280,16 @@ export class BaseReleaseProfileSync<T extends ReleaseProfileShared, Request exte
     return { create, update, remove: servers.filter((server) => !server.claimed).map((server) => server.profile) };
   }
 
-  async sync(configs: InputConfigReleaseProfile[], serverCache: ServerCache): Promise<ReleaseProfileSyncResult> {
+  async sync(
+    configs: InputConfigReleaseProfile[],
+    serverCache: ServerCache,
+    { skipDeletions = false }: DeletionOptions = {},
+  ): Promise<ReleaseProfileSyncResult> {
+    const applicable = (diff: ReleaseProfilesDiff<T, Request>) => (skipDeletions ? { ...diff, remove: [] } : diff);
+
     await this.validateConfig(configs);
     // Validates duplicates and indexer names before any tag is created.
-    const preview = await this.calculateDiff(configs, serverCache, true);
+    const preview = applicable(await this.calculateDiff(configs, serverCache, true));
 
     if (getEnvs().DRY_RUN) {
       logger.info("DryRun: Would update ReleaseProfiles.");
@@ -295,7 +302,7 @@ export class BaseReleaseProfileSync<T extends ReleaseProfileShared, Request exte
     }
 
     await this.createMissingTags(configs, serverCache);
-    const diff = await this.calculateDiff(configs, serverCache, false);
+    const diff = applicable(await this.calculateDiff(configs, serverCache, false));
     const diffEntries = releaseProfilesToDiffEntries(diff);
 
     let removed = 0;

@@ -551,6 +551,8 @@ export async function cleanupMediaIndexerFixtures(
   );
 }
 
+const E2E_CLEANUP_TAGS = ["e2e-release", "e2e-release-excluded", "e2e-notif-tag", "e2e-include-tag"];
+
 /** Deletes every `e2e-` resource this suite can create on a media *arr. Safe to call twice. */
 export async function cleanupMediaE2e(client: MediaArrClient): Promise<void> {
   const errors: string[] = [];
@@ -607,7 +609,7 @@ export async function cleanupMediaE2e(client: MediaArrClient): Promise<void> {
   }
 
   for (const tag of tags) {
-    if (tag.id != null && (tag.label === "e2e-release" || tag.label === "e2e-release-excluded" || tag.label === "e2e-notif-tag")) {
+    if (tag.id != null && E2E_CLEANUP_TAGS.includes(tag.label ?? "")) {
       await tryDelete(errors, "release tag", () => client.deleteTag(String(tag.id)));
     }
   }

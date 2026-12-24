@@ -2,6 +2,7 @@ import type { Mocked } from "vitest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ServerCache } from "../cache";
 import type { RootFoldersClient } from "../clients/capabilities";
+import type { InputConfigRootFolder } from "../types/config.types";
 import type { RootFolderServerResource } from "./rootFolder.types";
 import { PathRootFolderSync } from "./rootFolderBase";
 
@@ -148,6 +149,34 @@ describe("PathRootFolderSync", () => {
         ],
       });
     });
+
+    it.each([false, true])("keeps folders missing from config with skipDeletions (dry run: %s)", async (dryRun) => {
+      setDryRun(dryRun);
+      mockApi.getRootfolders.mockResolvedValue([{ id: 8, path: "/gone" }]);
+
+      const result = await new PathRootFolderSync(mockApi).syncRootFolders(["/added"], serverCache, { skipDeletions: true });
+
+      expect(mockApi.deleteRootFolder).not.toHaveBeenCalled();
+      expect(mockApi.addRootFolder).toHaveBeenCalledTimes(dryRun ? 0 : 1);
+      expect(result).toEqual({
+        added: 1,
+        removed: 0,
+        updated: 0,
+        diffEntries: [{ resourceType: "RootFolder", name: "/added", action: "create" }],
+      });
+    });
+
+    it.each([[{ name: "no path" }], [{ path: 123 }], [{ path: ["/new"] }], [42], [""], [" "], [null]])(
+      "rejects an entry without a usable path before deleting anything: %j",
+      async (entry) => {
+        mockApi.getRootfolders.mockResolvedValue([{ id: 8, path: "/gone" }]);
+        const folders = [entry] as unknown as InputConfigRootFolder[];
+
+        await expect(new PathRootFolderSync(mockApi).syncRootFolders(folders, serverCache)).rejects.toThrow("'path'");
+
+        expect(mockApi.deleteRootFolder).not.toHaveBeenCalled();
+      },
+    );
 
     it("reports the diff but writes nothing on a dry run", async () => {
       setDryRun(true);

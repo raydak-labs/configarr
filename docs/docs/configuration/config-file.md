@@ -106,11 +106,30 @@ sonarr:
 
 - **Experimental**, available since `v1.18.0`
 - URL templates are processed first, before local and Recyclarr templates
-- Failed URL fetches are logged as warnings and skipped gracefully
+- Failed URL fetches are logged as warnings and the run continues without deleting anything, see [Includes that cannot be loaded](#missing-includes)
 - Recyclarr format templates must be valid YAML files following the Recyclarr template format
 - TRaSH-Guides format templates must be valid JSON files following the TRaSH-Guides quality profile format (must include `trash_id` field)
 - When loading TRaSH-Guides templates from URLs, specify `source: TRASH` in the include entry
 - Network requests have a 30-second timeout
+
+### Includes that cannot be loaded <span className="theme-doc-version-badge badge badge--secondary configarr-badge">1.44.1</span> {#missing-includes}
+
+An include can be missing for a run: a URL is not reachable or returns no valid template, or no TRaSH-Guides, Recyclarr or local template has that name. A URL which answers with something else, like an error page or a TRaSH-Guides template without `source: TRASH`, counts as missing too. So does a template whose `root_folders` or `customFormatDefinitions` is not a list, because that part is ignored. Everything the missing part defines would then look unmanaged.
+
+Configarr therefore **deletes nothing on that instance** as long as one of its includes is missing, and logs a warning that names the include:
+
+- every `delete_unmanaged_*` / `delete_unmanaged` setting is ignored for the run
+- root folders, release profiles and remote path mappings which are not in the config stay on the server
+- existing additional delay profiles stay unchanged, because changing them means deleting and recreating them
+- a dry run reports no deletions either
+
+Creates and updates continue with the rest of the config. For example, custom format scores that only the missing template assigns can be reset in a quality profile which your config still defines. The next run that loads all includes restores them and cleans up again.
+
+To stop instead of continuing with an incomplete config, set [`CONFIGARR_ENFORCE_CONFIG_VALIDATION=true`](./environment-variables.md). A missing include, also a temporary download failure, then fails the instance before anything is written and stops the run.
+
+:::note
+An include that never resolves, like a template that was renamed or removed, turns off deletions permanently. Remove or fix it to get cleanups back.
+:::
 
 ### Repository URL Configuration
 
@@ -820,6 +839,7 @@ sonarr:
 Notes:
 
 - **experimental**, available since `v1.12.0`
+- skipped while an include [cannot be loaded](#missing-includes)
 
 ## Cleanup / Deleting QualityProfiles {#cleanup-quality-profiles}
 
@@ -841,6 +861,7 @@ sonarr:
 Notes:
 
 - **experimental**, available since `v1.18.0`
+- skipped while an include [cannot be loaded](#missing-includes)
 
 ## Tags <span className="theme-doc-version-badge badge badge--secondary configarr-badge">1.34.0</span> {#tags}
 
@@ -1018,6 +1039,7 @@ sonarr:
 Notes:
 
 - **experimental**, available since `v1.14.0`
+- once `root_folders` is set, folders which are not listed are removed from the server. This is skipped while an include [cannot be loaded](#missing-includes)
 
 ### Chaptarr media types
 

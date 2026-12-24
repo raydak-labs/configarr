@@ -29,6 +29,7 @@ const context = (): MediaSyncContext => {
     collector: new DiffCollector(),
     syncs,
     qualityDefinitionDefaults: [],
+    skipDeletions: false,
   };
 };
 

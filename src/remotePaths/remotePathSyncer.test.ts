@@ -399,6 +399,29 @@ describe("remotePathSyncer", () => {
       );
     });
 
+    it("keeps unlisted mappings with skipDeletions and still creates and updates", async () => {
+      mockRadarrClient.getRemotePathMappings.mockResolvedValue([
+        { id: 1, host: "transmission", remotePath: "/downloads", localPath: "/old/path" },
+        { id: 2, host: "qbittorrent", remotePath: "/downloads", localPath: "/data/downloads" },
+      ]);
+      const config: any = {
+        custom_formats: [],
+        quality_profiles: [],
+        download_clients: {
+          remote_paths: [
+            { host: "transmission", remote_path: "/downloads", local_path: "/new/path" },
+            { host: "new", remote_path: "/downloads", local_path: "/data/downloads" },
+          ],
+        },
+      };
+
+      const result = await syncRemotePaths(mockRadarrClient, "RADARR", config, { skipDeletions: true });
+
+      expect(result).toMatchObject({ created: 1, updated: 1, deleted: 0 });
+      expect(result.diffEntries.map((entry) => entry.action)).toEqual(["create", "update"]);
+      expect(mockRadarrClient.deleteRemotePathMapping).not.toHaveBeenCalled();
+    });
+
     it("should handle different hosts with same remote path", async () => {
       const serverMappings: RemotePathMappingResource[] = [];
 

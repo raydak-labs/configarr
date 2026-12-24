@@ -2,7 +2,7 @@ import type { ArrTypeToClient } from "../clients/client";
 import type { DiffEntry } from "../diffReport/diffReport.types";
 import { getEnvs } from "../env";
 import { logger } from "../logger";
-import type { MediaArrType } from "../types/common.types";
+import type { DeletionOptions, MediaArrType } from "../types/common.types";
 import type { InputConfigRemotePath, MergedConfigInstance } from "../types/config.types";
 import type { RemotePathDiff, RemotePathMappingResource, RemotePathSyncResult } from "./remotePath.types";
 import { normalizeRemotePath } from "./remotePath.util";
@@ -91,6 +91,7 @@ export async function syncRemotePaths(
   client: RemotePathClient,
   arrType: MediaArrType,
   config: MergedConfigInstance,
+  { skipDeletions = false }: DeletionOptions = {},
 ): Promise<RemotePathSyncResult> {
   const remotePaths = config.download_clients?.remote_paths;
   const deleteUnmanaged = config.download_clients?.delete_unmanaged_remote_paths ?? false;
@@ -115,7 +116,8 @@ export async function syncRemotePaths(
     logger.debug(`Fetching remote path mappings from ${arrType}...`);
     const serverMappings = await client.getRemotePathMappings();
 
-    const diff = calculateDiff(remotePaths, serverMappings);
+    const fullDiff = calculateDiff(remotePaths, serverMappings);
+    const diff = skipDeletions ? { ...fullDiff, toDelete: [] } : fullDiff;
     const diffEntries = remotePathsToDiffEntries(diff);
 
     logger.debug(

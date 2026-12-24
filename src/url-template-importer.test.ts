@@ -2,8 +2,9 @@ import type { KyInstance } from "ky";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import yaml from "yaml";
 import type { MappedTemplates } from "./types/common.types";
+import { InputConfigArrInstanceSchema } from "./types/config.types";
 import type { TrashQP, TrashQualityDefinition } from "./types/trashguide.types";
-import { isUrl, loadTemplateFromUrl } from "./url-template-importer";
+import { isUrl, loadTemplateFromUrl, TEMPLATE_SETTINGS } from "./url-template-importer";
 
 const mockKyGet = vi.hoisted(() => vi.fn());
 vi.mock("ky", () => {
@@ -50,6 +51,26 @@ describe("url-template-importer", () => {
     });
   });
 
+  test("every config key is either merged from a template or known to be ignored there", () => {
+    const ignored = Object.keys(InputConfigArrInstanceSchema.shape).filter((key) => !TEMPLATE_SETTINGS.has(key));
+
+    // Add a new key to TEMPLATE_SETTINGS if `includeRecyclarrTemplate` merges it, else to this list.
+    expect(ignored.sort()).toEqual([
+      "api_key",
+      "base_url",
+      "cloneQualityProfiles",
+      "delete_unmanaged_custom_formats",
+      "delete_unmanaged_quality_profiles",
+      "enabled",
+      "host_config",
+      "import_lists",
+      "include",
+      "renameQualityProfiles",
+      "trash_cfgroup_config",
+      "ui_config",
+    ]);
+  });
+
   describe("loadTemplateFromUrl", () => {
     describe("Recyclarr format (YAML)", () => {
       test("should load template from URL", async () => {
@@ -88,6 +109,26 @@ describe("url-template-importer", () => {
 
         expect(mockKyGet).toHaveBeenCalled();
         expect(result).toBeNull();
+      });
+
+      test.each(["<html><body>Please log in</body></html>", "- just\n- a list"])(
+        "should reject content that is not a mapping: %s",
+        async (content) => {
+          mockKyGet.mockResolvedValue({ text: async () => content });
+
+          expect(await loadTemplateFromUrl("https://example.com/template.yml")).toBeNull();
+        },
+      );
+
+      test.each([
+        ["a JSON error body", { message: "Too many requests" }],
+        ["a body with instance settings only", { enabled: false, host_config: {}, delete_unmanaged_custom_formats: { enabled: false } }],
+        ["a TRaSH-Guides profile", { trash_id: "id", name: "Profile", items: [], formatItems: {} }],
+        ["a TRaSH-Guides quality definition", { trash_id: "id", type: "series", qualities: [] }],
+      ])("should reject %s, which has nothing to merge", async (_name, content) => {
+        mockKyGet.mockResolvedValue({ text: async () => JSON.stringify(content) });
+
+        expect(await loadTemplateFromUrl("https://example.com/template.json")).toBeNull();
       });
 
       test("should transform custom formats with quality_profiles to assign_scores_to", async () => {

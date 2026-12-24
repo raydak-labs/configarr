@@ -25,7 +25,7 @@ import {
   type TrashQualityDefinitionQuality,
   TrashQualityDefinitionSchema,
 } from "./types/trashguide.types";
-import { isUrl, loadTemplateFromUrl } from "./url-template-importer";
+import { isUrl, loadTemplateFromUrl, TEMPLATE_SECTIONS } from "./url-template-importer";
 import { ConfigValidationError, warnOrThrowConfig } from "./validation";
 
 export const expandAndAppendCustomFormatGroups = (
@@ -98,19 +98,35 @@ const profilePartsOnly = ({ quality_profiles, custom_formats, custom_format_grou
   custom_format_groups,
 });
 
+/** The merge would skip a section like `quality_profiles: false` silently. A blank key (null) means no entries and stays. */
+const withoutBrokenSections = (template: MappedTemplates, failInclude: (message: string) => void): MappedTemplates => {
+  const usable = { ...template };
+  for (const key of TEMPLATE_SECTIONS) {
+    const value: unknown = usable[key];
+    if (value != null && typeof value !== "object") {
+      failInclude(`'${key}' in template must be a list or a mapping. Ignoring.`);
+      delete usable[key];
+    }
+  }
+  return usable;
+};
+
 /** Merge one Recyclarr-shaped template into accumulated config. */
 const includeRecyclarrTemplate = (
-  template: MappedTemplates,
+  content: MappedTemplates,
   {
     mergedTemplates,
     trashCFGroupMapping,
     cfGroupOptions,
+    failInclude,
   }: {
     mergedTemplates: MappedMergedTemplates;
     trashCFGroupMapping: TrashCFGroupMapping;
     cfGroupOptions?: TransformTrashCFGroupsOptions;
+    failInclude: (message: string) => void;
   },
 ) => {
+  const template = withoutBrokenSections(content, failInclude);
   warnOnBooleanDeleteUnmanaged(template, "template");
   if (template.custom_format_groups) {
     expandAndAppendCustomFormatGroups(template.custom_format_groups, trashCFGroupMapping, mergedTemplates, cfGroupOptions);
@@ -177,19 +193,19 @@ const includeRecyclarrTemplate = (
     mergedTemplates.media_naming_api = { ...mergedTemplates.media_naming_api, ...template.media_naming_api };
   }
 
-  if (template.customFormatDefinitions) {
+  if (template.customFormatDefinitions != null) {
     if (Array.isArray(template.customFormatDefinitions)) {
       mergedTemplates.customFormatDefinitions = [...(mergedTemplates.customFormatDefinitions || []), ...template.customFormatDefinitions];
     } else {
-      logger.warn(`CustomFormatDefinitions in template must be an array. Ignoring.`);
+      failInclude(`CustomFormatDefinitions in template must be an array. Ignoring.`);
     }
   }
 
-  if (template.root_folders) {
+  if (template.root_folders != null) {
     if (Array.isArray(template.root_folders)) {
       mergedTemplates.root_folders = [...(mergedTemplates.root_folders || []), ...template.root_folders];
     } else {
-      logger.warn(`Root folders in template must be an array. Ignoring.`);
+      failInclude(`Root folders in template must be an array. Ignoring.`);
     }
   }
 
@@ -340,7 +356,13 @@ export const includeTemplateOrderDefault = async (
     autoTrashCfGroupDefaults: TransformTrashQPCFGroupsOptions;
   },
   { mergedTemplates }: { mergedTemplates: MappedMergedTemplates },
-) => {
+): Promise<{ failedIncludes: string[] }> => {
+  const failedIncludes = new Set<string>();
+  const failInclude = (item: InputConfigIncludeItem, message: string) => {
+    warnOrThrowConfig(message);
+    failedIncludes.add(item.template);
+  };
+
   const resolveAutoTrashCfGroupOptions = (includeItem: InputConfigIncludeItem): TransformTrashQPCFGroupsOptions => ({
     includeDefaultOptionalCfs: includeItem.trash_cfgroup_include_optional ?? autoTrashCfGroupDefaults.includeDefaultOptionalCfs ?? true,
     includeUnrequired: includeItem.trash_cfgroup_include_unrequired ?? autoTrashCfGroupDefaults.includeUnrequired ?? false,
@@ -359,6 +381,14 @@ export const includeTemplateOrderDefault = async (
     return isRepeated ? profilePartsOnly(renamed) : renamed;
   };
 
+  const includeRecyclarr = (template: MappedTemplates, item: InputConfigIncludeItem) =>
+    includeRecyclarrTemplate(prepareTemplate(template, item), {
+      mergedTemplates,
+      trashCFGroupMapping,
+      cfGroupOptions,
+      failInclude: (message) => failInclude(item, `Include '${item.template}': ${message}`),
+    });
+
   const mappedIncludes = include.reduce<{
     local: InputConfigIncludeItem[];
     recyclarr: InputConfigIncludeItem[];
@@ -376,7 +406,7 @@ export const includeTemplateOrderDefault = async (
           if (trash.has(current.template) || trashQD.has(current.template.toLowerCase())) {
             previous.trash.push(current);
           } else {
-            warnOrThrowConfig(`Included 'TRASH' template: ${current.template} not found.`);
+            failInclude(current, `Included 'TRASH' template: ${current.template} not found.`);
           }
           break;
         case "RECYCLARR":
@@ -401,11 +431,14 @@ export const includeTemplateOrderDefault = async (
           } else if (localFound === true) {
             previous.local.push(current);
           } else {
-            warnOrThrowConfig(`No matching 'RECYCLARR' or 'LOCAL' template for '${current.template}'`);
+            failInclude(current, `No matching 'RECYCLARR' or 'LOCAL' template for '${current.template}'`);
           }
 
           break;
         }
+        // Lenient validation passes unknown sources through.
+        default:
+          failInclude(current, `Include '${current.template}' has the unknown source '${current.source}'. Use 'TRASH' or 'RECYCLARR'.`);
       }
 
       return previous;
@@ -430,7 +463,7 @@ export const includeTemplateOrderDefault = async (
   for (const e of mappedIncludes.url) {
     const resolvedTemplate = downloads.get(downloadKey(e));
     if (resolvedTemplate == null) {
-      logger.warn(`Failed to load template from URL: '${e.template}'`);
+      failInclude(e, `Failed to load template from URL: '${e.template}'`);
       continue;
     }
 
@@ -456,11 +489,7 @@ export const includeTemplateOrderDefault = async (
         });
       }
     } else {
-      includeRecyclarrTemplate(prepareTemplate(resolvedTemplate as MappedTemplates, e), {
-        mergedTemplates,
-        trashCFGroupMapping,
-        cfGroupOptions,
-      });
+      includeRecyclarr(resolvedTemplate as MappedTemplates, e);
     }
   }
 
@@ -491,13 +520,15 @@ export const includeTemplateOrderDefault = async (
     if (resolvedTemplate == null) {
       return;
     }
-    includeRecyclarrTemplate(prepareTemplate(resolvedTemplate, e), { mergedTemplates, trashCFGroupMapping, cfGroupOptions });
+    includeRecyclarr(resolvedTemplate, e);
   });
   mappedIncludes.local.forEach((e) => {
     const resolvedTemplate = local.get(e.template);
     if (resolvedTemplate == null) {
       return;
     }
-    includeRecyclarrTemplate(prepareTemplate(resolvedTemplate, e), { mergedTemplates, trashCFGroupMapping, cfGroupOptions });
+    includeRecyclarr(resolvedTemplate, e);
   });
+
+  return { failedIncludes: [...failedIncludes] };
 };
