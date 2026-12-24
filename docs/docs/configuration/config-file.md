@@ -607,6 +607,61 @@ sonarr:
 Quality selectors accept the quality name or display title shown in Sonarr. Only the
 configured fields are changed; zero is a valid size value.
 
+### Renaming or duplicating a profile: which option? {#quality-profile-names}
+
+| You want to…                                                             | Use                                                      |
+| ------------------------------------------------------------------------ | -------------------------------------------------------- |
+| use a template under your own name                                       | [`rename` on the include](#include-rename)               |
+| get several **independent** profiles from one template                   | [`rename` on the include](#include-rename), one per name |
+| get a profile that is "the same as X, except …" and keeps following X    | [`cloneQualityProfiles`](#quality-profile-clone)         |
+| rename one profile of a template that contains several                   | [`renameQualityProfiles`](#quality-profile-rename)       |
+
+They are applied in this order: `rename` on includes → your instance config → `renameQualityProfiles` → `cloneQualityProfiles`.
+
+### Rename on include <span className="theme-doc-version-badge badge badge--secondary configarr-badge">1.44.0</span> (Experimental) {#include-rename}
+
+Give the quality profile of a template a new name while including it. Its Custom Format scores move along.
+Include the same template several times to get independent profiles:
+
+```yml
+# ...
+
+sonarr:
+  instance1:
+    # ...
+
+    include:
+      - template: 72dae194fc92bf828f32cde7744e51a1 # WEB-1080p
+        source: TRASH
+        rename: Main
+      - template: 72dae194fc92bf828f32cde7744e51a1 # WEB-1080p
+        source: TRASH
+        rename: Kids
+
+    custom_formats:
+      - trash_ids:
+          - 0d7824bb924701997f874e7ff7d4844a # TrueHD ATMOS
+        assign_scores_to:
+          - name: Main # Kids is not affected
+            score: 25
+```
+
+Notes:
+
+- works for TRaSH-Guides, Recyclarr, local and URL templates
+- the template must refer to exactly one quality profile, counting its `quality_profiles` and its score assignments. Otherwise the instance fails with an error. TRaSH-Guides quality profiles always qualify, quality definitions never do
+- use the new name everywhere in the instance config; the original name no longer exists
+- other settings of a template that is included several times (e.g. download clients, root folders) are taken from the first include only. Root folders of the template follow the new name
+- if a template keeps profile and scores in separate files (like the Recyclarr ones), set the same `rename` on both includes:
+
+```yml
+include:
+  - template: sonarr-v4-quality-profile-web-1080p
+    rename: Main
+  - template: sonarr-v4-custom-formats-web-1080p
+    rename: Main
+```
+
 ### Quality Profile Rename {#quality-profile-rename}
 
 Support has been added to allow renaming quality profiles.

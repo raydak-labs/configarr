@@ -1,5 +1,6 @@
 import { logger } from "./logger";
 import { mergeNotifications } from "./notifications/mergeNotifications";
+import { renameTemplateProfile } from "./qualityProfiles/qualityProfileRename";
 import {
   type TransformTrashCFGroupsOptions,
   type TransformTrashQPCFGroupsOptions,
@@ -86,6 +87,16 @@ export const warnOnBooleanDeleteUnmanaged = (source: object, from: "instance" | 
     }
   }
 };
+
+const renameIncluded = (template: MappedTemplates, include: InputConfigIncludeItem): MappedTemplates =>
+  include.rename == null ? template : renameTemplateProfile(template, include.rename, include.template);
+
+/** Only the first include brings settings like download clients; merging them per name would duplicate them. */
+const profilePartsOnly = ({ quality_profiles, custom_formats, custom_format_groups }: MappedTemplates): MappedTemplates => ({
+  quality_profiles,
+  custom_formats,
+  custom_format_groups,
+});
 
 /** Merge one Recyclarr-shaped template into accumulated config. */
 const includeRecyclarrTemplate = (
@@ -214,6 +225,7 @@ const includeRecyclarrTemplate = (
 // Local TRaSH quality-profile templates are unsupported.
 const includeTrashTemplate = (
   template: TrashQP,
+  include: InputConfigIncludeItem,
   {
     mergedTemplates,
     trashQD,
@@ -254,11 +266,19 @@ const includeTrashTemplate = (
     }
   }
 
-  // Legacy exclude semantics affect CF groups and quality ordering.
-  mergedTemplates.quality_profiles.push(transformTrashQPToTemplate(template, useExcludeSemantics, qualityDefinition));
-  mergedTemplates.custom_formats.push(transformTrashQPCFs(template));
-
   const requiredCFsFromCFGroups = transformTrashQPCFGroups(template, trashCFGroupMapping, useExcludeSemantics, autoTrashCfGroupOptions);
+
+  // CF groups match on the TRaSH profile name, so rename only after they are resolved.
+  const { quality_profiles = [], custom_formats = [] } = renameIncluded(
+    {
+      // Legacy exclude semantics affect CF groups and quality ordering.
+      quality_profiles: [transformTrashQPToTemplate(template, useExcludeSemantics, qualityDefinition)],
+      custom_formats: [transformTrashQPCFs(template), ...requiredCFsFromCFGroups],
+    },
+    include,
+  );
+  mergedTemplates.quality_profiles.push(...quality_profiles);
+  mergedTemplates.custom_formats.push(...custom_formats);
 
   const numberOfCfsLoaded = requiredCFsFromCFGroups.reduce((p, c) => {
     for (const id of c.trash_ids || []) {
@@ -268,7 +288,6 @@ const includeTrashTemplate = (
   }, new Set<string>());
 
   logger.info(`Loaded ${numberOfCfsLoaded.size} default CFs from CF-Groups for TRaSH-Guide profile '${template.name}'`);
-  mergedTemplates.custom_formats.push(...requiredCFsFromCFGroups);
 };
 
 export const isTrashQualityDefinition = (json: unknown): json is TrashQualityDefinition => {
@@ -280,9 +299,11 @@ export const isTrashQualityDefinition = (json: unknown): json is TrashQualityDef
 
 const applyQualityDefinitionFromInclude = (
   qd: TrashQualityDefinition,
-  preferredRatio: number | undefined,
+  include: InputConfigIncludeItem,
   mergedTemplates: MappedMergedTemplates,
 ): void => {
+  renameIncluded({}, include); // Rejects 'rename': quality definitions have no profile.
+  const preferredRatio = include.preferred_ratio;
   const qualities: TrashQualityDefinitionQuality[] =
     preferredRatio != null && preferredRatio >= 0 && preferredRatio <= 1 ? transformTrashQDs(qd, preferredRatio) : qd.qualities;
 
@@ -327,6 +348,16 @@ export const includeTemplateOrderDefault = async (
     excludeCfs: includeItem.trash_cfgroup_exclude_cfs ?? autoTrashCfGroupDefaults.excludeCfs,
     silenceRequiredExclusionWarnings: autoTrashCfGroupDefaults.silenceRequiredExclusionWarnings,
   });
+
+  const usesRename = new Set(include.filter((item) => item.rename != null).map((item) => item.template));
+  const alreadyMerged = new Set<string>();
+  const prepareTemplate = (template: MappedTemplates, item: InputConfigIncludeItem): MappedTemplates => {
+    const renamed = renameIncluded(template, item);
+    // Templates repeated without any rename keep their last-wins behavior.
+    const isRepeated = alreadyMerged.has(item.template) && usesRename.has(item.template);
+    alreadyMerged.add(item.template);
+    return isRepeated ? profilePartsOnly(renamed) : renamed;
+  };
 
   const mappedIncludes = include.reduce<{
     local: InputConfigIncludeItem[];
@@ -404,9 +435,9 @@ export const includeTemplateOrderDefault = async (
   for (const { include: e, template: resolvedTemplate } of urlTemplates) {
     if (e.source === "TRASH") {
       if (isTrashQualityDefinition(resolvedTemplate)) {
-        applyQualityDefinitionFromInclude(resolvedTemplate, e.preferred_ratio, mergedTemplates);
+        applyQualityDefinitionFromInclude(resolvedTemplate, e, mergedTemplates);
       } else {
-        includeTrashTemplate(resolvedTemplate as TrashQP, {
+        includeTrashTemplate(resolvedTemplate as TrashQP, e, {
           mergedTemplates,
           trashQD,
           arrType,
@@ -417,7 +448,11 @@ export const includeTemplateOrderDefault = async (
         });
       }
     } else {
-      includeRecyclarrTemplate(resolvedTemplate as MappedTemplates, { mergedTemplates, trashCFGroupMapping, cfGroupOptions });
+      includeRecyclarrTemplate(prepareTemplate(resolvedTemplate as MappedTemplates, e), {
+        mergedTemplates,
+        trashCFGroupMapping,
+        cfGroupOptions,
+      });
     }
   }
 
@@ -425,7 +460,7 @@ export const includeTemplateOrderDefault = async (
     // Quality definitions and profiles use different handlers.
     const qdTemplate = trashQD.get(e.template.toLowerCase());
     if (qdTemplate) {
-      applyQualityDefinitionFromInclude(qdTemplate, e.preferred_ratio, mergedTemplates);
+      applyQualityDefinitionFromInclude(qdTemplate, e, mergedTemplates);
       return;
     }
 
@@ -433,7 +468,7 @@ export const includeTemplateOrderDefault = async (
     if (resolvedTemplate == null) {
       return;
     }
-    includeTrashTemplate(resolvedTemplate, {
+    includeTrashTemplate(resolvedTemplate, e, {
       mergedTemplates,
       trashQD,
       arrType,
@@ -448,13 +483,13 @@ export const includeTemplateOrderDefault = async (
     if (resolvedTemplate == null) {
       return;
     }
-    includeRecyclarrTemplate(resolvedTemplate, { mergedTemplates, trashCFGroupMapping, cfGroupOptions });
+    includeRecyclarrTemplate(prepareTemplate(resolvedTemplate, e), { mergedTemplates, trashCFGroupMapping, cfGroupOptions });
   });
   mappedIncludes.local.forEach((e) => {
     const resolvedTemplate = local.get(e.template);
     if (resolvedTemplate == null) {
       return;
     }
-    includeRecyclarrTemplate(resolvedTemplate, { mergedTemplates, trashCFGroupMapping, cfGroupOptions });
+    includeRecyclarrTemplate(prepareTemplate(resolvedTemplate, e), { mergedTemplates, trashCFGroupMapping, cfGroupOptions });
   });
 };

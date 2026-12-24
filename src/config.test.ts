@@ -28,6 +28,7 @@ import {
   InputConfigSchemaSchema,
 } from "./types/config.types";
 import type { TrashQP, TrashQualityDefinition } from "./types/trashguide.types";
+import * as urlImporter from "./url-template-importer";
 import { cloneWithJSON } from "./util";
 import { ConfigValidationError, validateConfig } from "./validation";
 
@@ -2533,6 +2534,180 @@ describe("custom_formats ordering", () => {
       });
 
       expect(merged.profile("clone")).toMatchObject({ min_format_score: 2, language: "Any", reset_unmatched_scores: { enabled: false } });
+    });
+  });
+
+  describe("include rename", () => {
+    const trashProfile = {
+      trash_id: "trash-web",
+      name: "WEB-1080p",
+      trash_score_set: "sqp-1-1080p",
+      upgradeAllowed: true,
+      cutoff: "WEB 1080p",
+      minFormatScore: 0,
+      cutoffFormatScore: 10000,
+      language: "Original",
+      items: [{ name: "WEB 1080p", allowed: true, items: ["WEBDL-1080p"] }],
+      formatItems: { CF: "cf-profile" },
+    } satisfies TrashQP;
+    const cfGroup = {
+      name: "group",
+      trash_id: "group",
+      default: "true",
+      custom_formats: [{ name: "CF group", trash_id: "cf-group", required: true }],
+      quality_profiles: { include: { "WEB-1080p": "trash-web" } },
+    };
+
+    const merge = async (
+      instance: Pick<InputConfigArrInstance, "include" | "custom_formats" | "cloneQualityProfiles">,
+      templates: Record<string, MappedTemplates> = {},
+      localTemplates: Record<string, MappedTemplates> = {},
+    ) => {
+      vi.spyOn(trashGuide, "loadTrashCustomFormatGroups").mockReturnValue(Promise.resolve(new Map([["group", cfGroup]])));
+      vi.spyOn(trashGuide, "loadAllQDsFromTrash").mockReturnValue(
+        Promise.resolve(new Map([["qd", { trash_id: "qd", type: "series", qualities: [] }]])),
+      );
+      vi.spyOn(trashGuide, "loadQPFromTrash").mockReturnValue(Promise.resolve(new Map([["trash-web", trashProfile]])));
+      vi.spyOn(reclarrImporter, "loadRecyclarrTemplates").mockReturnValue(new Map(Object.entries(templates)));
+      vi.spyOn(localImporter, "loadLocalRecyclarrTemplate").mockReturnValue(new Map(Object.entries(localTemplates)));
+
+      const { config } = await mergeConfigsAndTemplates({}, { ...instance, api_key: "test", base_url: "http://sonarr:8989" }, "SONARR");
+      return {
+        config,
+        profiles: config.quality_profiles,
+        scores: Object.fromEntries(
+          config.custom_formats.map((cf) => [
+            cf.trash_ids?.join(),
+            Object.fromEntries((cf.assign_scores_to ?? []).map(({ name, score }) => [name, score])),
+          ]),
+        ),
+      };
+    };
+
+    test("creates independent profiles from one TRaSH profile", async () => {
+      const { profiles, scores } = await merge({
+        include: [
+          { template: "trash-web", source: "TRASH", rename: "Main" },
+          { template: "trash-web", source: "TRASH", rename: "Kids" },
+        ],
+        custom_formats: [
+          { trash_ids: ["cf-extra"], assign_scores_to: [{ name: "Main", score: 25 }] },
+          { trash_ids: ["cf-group"], assign_scores_to: [{ name: "Kids", score: -5 }] },
+        ],
+      });
+
+      expect(profiles.map(({ name, score_set }) => ({ name, score_set }))).toEqual([
+        { name: "Main", score_set: "sqp-1-1080p" },
+        { name: "Kids", score_set: "sqp-1-1080p" },
+      ]);
+      // Strict: a score left on the original name, or a missing assignment, would otherwise look the same as undefined.
+      expect(scores).toStrictEqual({
+        "cf-profile": { Main: undefined, Kids: undefined },
+        "cf-group": { Main: undefined, Kids: -5 },
+        "cf-extra": { Main: 25 },
+      });
+    });
+
+    test("renames templates that keep profile and scores in separate files, and can be cloned", async () => {
+      const templates: Record<string, MappedTemplates> = {
+        profile: { quality_profiles: [{ ...dummyProfile, name: "WEB" }] },
+        scores: { custom_formats: [{ trash_ids: ["cf"], assign_scores_to: [{ name: "WEB", score: 10 }] }] },
+      };
+
+      const { profiles, scores } = await merge(
+        {
+          include: ["Main", "Kids"].flatMap((rename) => Object.keys(templates).map((template) => ({ template, rename }))),
+          cloneQualityProfiles: [{ from: "Kids", to: "Clone" }],
+        },
+        templates,
+      );
+
+      expect(profiles.map((p) => p.name)).toEqual(["Main", "Kids", "Clone"]);
+      expect(scores).toEqual({ cf: { Main: 10, Kids: 10, Clone: 10 } });
+    });
+
+    test.each(["recyclarr", "local", "url"])("renames a %s template", async (source) => {
+      const template: MappedTemplates = {
+        quality_profiles: [{ ...dummyProfile, name: "WEB" }],
+        custom_formats: [{ trash_ids: ["cf"], assign_scores_to: [{ name: "WEB", score: 10 }] }],
+      };
+      vi.spyOn(urlImporter, "loadTemplateFromUrl").mockResolvedValue(template);
+      const name = source === "url" ? "https://example.com/web.yml" : "web";
+
+      const { profiles, scores } = await merge(
+        { include: [{ template: name, rename: "Main" }] },
+        source === "recyclarr" ? { web: template } : {},
+        source === "local" ? { web: template } : {},
+      );
+
+      expect(profiles.map((p) => p.name)).toEqual(["Main"]);
+      expect(scores).toStrictEqual({ cf: { Main: 10 } });
+    });
+
+    test("takes settings other than profiles and scores only once from a repeated template", async () => {
+      const shared: MappedTemplates = {
+        quality_profiles: [{ ...dummyProfile, name: "WEB" }],
+        download_clients: {
+          data: [{ name: "qbit", type: "qbittorrent" }],
+          remote_paths: [{ host: "h", remote_path: "/a", local_path: "/b" }],
+        },
+        metadata_profiles: [{ name: "MP" }],
+      };
+
+      const { profiles, config } = await merge(
+        {
+          include: [
+            { template: "shared", rename: "Main" },
+            { template: "shared", rename: "Kids" },
+          ],
+        },
+        { shared },
+      );
+
+      expect(profiles.map((p) => p.name)).toEqual(["Main", "Kids"]);
+      expect(config.download_clients?.data).toHaveLength(1);
+      expect(config.download_clients?.remote_paths).toHaveLength(1);
+      expect(config.metadata_profiles).toHaveLength(1);
+    });
+
+    test("keeps the settings of a repeated template when its first download failed", async () => {
+      const template = { quality_profiles: [{ ...dummyProfile, name: "WEB" }], metadata_profiles: [{ name: "MP" }] };
+      vi.spyOn(urlImporter, "loadTemplateFromUrl").mockResolvedValueOnce(null).mockResolvedValueOnce(template);
+      const url = "https://example.com/web.yml";
+
+      const { profiles, config } = await merge({
+        include: [
+          { template: url, rename: "Main" },
+          { template: url, rename: "Kids" },
+        ],
+      });
+
+      expect(profiles.map((p) => p.name)).toEqual(["Kids"]);
+      expect(config.metadata_profiles).toEqual([{ name: "MP" }]);
+    });
+
+    test("lets the last include win when a template is repeated without rename", async () => {
+      const { config } = await merge(
+        { include: [{ template: "a" }, { template: "b" }, { template: "a" }] },
+        { a: { media_management: { recycleBin: "/a" } }, b: { media_management: { recycleBin: "/b" } } },
+      );
+
+      expect(config.media_management).toEqual({ recycleBin: "/a" });
+    });
+
+    test("rejects includes without exactly one profile", async () => {
+      const several = { quality_profiles: [dummyProfile, { ...dummyProfile, name: "other" }] };
+
+      await expect(merge({ include: [{ template: "several", rename: "Main" }] }, { several })).rejects.toThrow(
+        "Include 'several' cannot be renamed to 'Main'",
+      );
+      await expect(merge({ include: [{ template: "qd", source: "TRASH", rename: "Main" }] })).rejects.toThrow("found none");
+    });
+
+    test("is kept when the config is loaded", () => {
+      const instance = { base_url: "http://sonarr", api_key: "test", include: [{ template: "a", rename: "Main" }] };
+
+      expect(transformConfig({ sonarr: { instance } }).sonarr?.instance?.include?.[0]?.rename).toBe("Main");
     });
   });
 

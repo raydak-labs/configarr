@@ -142,6 +142,7 @@ sonarr:
       - template: sonarr-quality
       - template: d1498e7d189fbe6c7110ceaabb7473e6
         source: TRASH # RECYCLARR (default) or TRASH
+        # rename: MyProfile # (experimental) since v1.44.0. New name for the quality profile of this template
 
       # WEB-1080p (recyclarr template)
       - template: sonarr-quality-definition-series

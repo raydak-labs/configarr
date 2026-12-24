@@ -212,6 +212,8 @@ sonarr:
       # TRaSH Guides WEB-1080p profile, including its custom-format scores and groups.
       - template: 72dae194fc92bf828f32cde7744e51a1
         source: TRASH
+        # (experimental) since v1.44.0. New name for the profile. Include the template again for a second, independent one.
+        # rename: Main
 
     quality_definition:
       type: series

@@ -253,6 +253,7 @@ export const parseIncludes = (input: InputConfigIncludeItem): ConfigIncludeItem 
   trash_cfgroup_include_unrequired: input.trash_cfgroup_include_unrequired,
   trash_cfgroup_include_cfs: input.trash_cfgroup_include_cfs,
   trash_cfgroup_exclude_cfs: input.trash_cfgroup_exclude_cfs,
+  rename: input.rename,
 });
 
 /**
