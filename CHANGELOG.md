@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.44.0](https://github.com/raydak-labs/configarr/compare/v1.43.1...v1.44.0) (2026-12-24)
+
+
+### Features
+
+* **config:** rename the quality profile of an include ([e42db22](https://github.com/raydak-labs/configarr/commit/e42db228606d59a4f18cfd3ee6ca2ce29f2b1773))
+
+
+### Bug Fixes
+
+* **config:** apply settings of a cloned quality profile regardless of order ([0f3165d](https://github.com/raydak-labs/configarr/commit/0f3165ded5b942113af72cba912886bdbe9657e4))
+* **config:** download a repeated template URL only once ([49b3773](https://github.com/raydak-labs/configarr/commit/49b37737074527f4e89bfc62433b532d179b444e))
+* **config:** keep renameQualityProfiles from changing other instances ([599fe42](https://github.com/raydak-labs/configarr/commit/599fe42174d68e6e8341409a27e9fcb2eb00ca19))
+* **config:** keep scores set for a cloned quality profile ([85d914e](https://github.com/raydak-labs/configarr/commit/85d914e290848b09a4503f62558a69335025016a))
+* **config:** warn that a boolean delete_unmanaged_* does not enable cleanup ([#684](https://github.com/raydak-labs/configarr/issues/684)) ([484b94b](https://github.com/raydak-labs/configarr/commit/484b94bde3a9a7a9c17b51d044f3e20e07a9dd13))
+
+
+### (internal) Refactorings
+
+* **config:** share one download between all includes of a URL ([d3333ce](https://github.com/raydak-labs/configarr/commit/d3333cea23382a077441cd079105e701277c1f72))
+
 ## [1.43.1](https://github.com/raydak-labs/configarr/compare/v1.43.0...v1.43.1) (2026-12-22)
 
 
