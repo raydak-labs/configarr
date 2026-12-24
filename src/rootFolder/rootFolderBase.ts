@@ -86,8 +86,10 @@ export abstract class BaseRootFolderSync<TConfig extends InputConfigRootFolder =
     { skipDeletions = false }: DeletionOptions = {},
   ): Promise<RootFolderSyncResult> {
     // Adding such an entry fails, but only after the folder it was meant to describe has been deleted.
-    if (rootFolders.some((folder) => !(typeof folder === "string" ? folder : folder?.path))) {
-      throw new ConfigValidationError("Every entry of 'root_folders' needs a 'path'.");
+    // Lenient validation lets any value through, so the type is checked too.
+    const paths = rootFolders.map((folder): unknown => (typeof folder === "string" ? folder : folder?.path));
+    if (!paths.every((path) => typeof path === "string" && path.trim() !== "")) {
+      throw new ConfigValidationError("Every entry of 'root_folders' needs a 'path' that is a non-empty string.");
     }
 
     const fullDiff = await this.calculateDiff(rootFolders, serverCache);

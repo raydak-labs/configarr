@@ -166,15 +166,18 @@ describe("PathRootFolderSync", () => {
       });
     });
 
-    it.each([[{ name: "no path" }], [""], [null]])("rejects an entry without a path before deleting anything: %j", async (entry) => {
-      mockApi.getRootfolders.mockResolvedValue([{ id: 8, path: "/gone" }]);
-      // Lenient validation passes such entries through.
-      const folders = [entry] as unknown as InputConfigRootFolder[];
+    it.each([[{ name: "no path" }], [{ path: 123 }], [{ path: ["/new"] }], [42], [""], [" "], [null]])(
+      "rejects an entry without a usable path before deleting anything: %j",
+      async (entry) => {
+        mockApi.getRootfolders.mockResolvedValue([{ id: 8, path: "/gone" }]);
+        // Lenient validation passes such entries through.
+        const folders = [entry] as unknown as InputConfigRootFolder[];
 
-      await expect(new PathRootFolderSync(mockApi).syncRootFolders(folders, serverCache)).rejects.toThrow("'path'");
+        await expect(new PathRootFolderSync(mockApi).syncRootFolders(folders, serverCache)).rejects.toThrow("'path'");
 
-      expect(mockApi.deleteRootFolder).not.toHaveBeenCalled();
-    });
+        expect(mockApi.deleteRootFolder).not.toHaveBeenCalled();
+      },
+    );
 
     it("reports the diff but writes nothing on a dry run", async () => {
       setDryRun(true);
