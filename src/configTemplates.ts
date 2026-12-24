@@ -314,6 +314,7 @@ const applyQualityDefinitionFromInclude = (
   logger.info(`QualityDefinition: Applied '${qd.type}' from include (${qualities.length} qualities).`);
 };
 
+/** Merges all includes and returns the ones that could not be loaded; their content is missing from the merge. */
 export const includeTemplateOrderDefault = async (
   include: InputConfigIncludeItem[],
   {
@@ -340,7 +341,13 @@ export const includeTemplateOrderDefault = async (
     autoTrashCfGroupDefaults: TransformTrashQPCFGroupsOptions;
   },
   { mergedTemplates }: { mergedTemplates: MappedMergedTemplates },
-) => {
+): Promise<{ failedIncludes: string[] }> => {
+  const failedIncludes = new Set<string>();
+  const failInclude = (item: InputConfigIncludeItem, message: string) => {
+    warnOrThrowConfig(message);
+    failedIncludes.add(item.template);
+  };
+
   const resolveAutoTrashCfGroupOptions = (includeItem: InputConfigIncludeItem): TransformTrashQPCFGroupsOptions => ({
     includeDefaultOptionalCfs: includeItem.trash_cfgroup_include_optional ?? autoTrashCfGroupDefaults.includeDefaultOptionalCfs ?? true,
     includeUnrequired: includeItem.trash_cfgroup_include_unrequired ?? autoTrashCfGroupDefaults.includeUnrequired ?? false,
@@ -376,7 +383,7 @@ export const includeTemplateOrderDefault = async (
           if (trash.has(current.template) || trashQD.has(current.template.toLowerCase())) {
             previous.trash.push(current);
           } else {
-            warnOrThrowConfig(`Included 'TRASH' template: ${current.template} not found.`);
+            failInclude(current, `Included 'TRASH' template: ${current.template} not found.`);
           }
           break;
         case "RECYCLARR":
@@ -401,11 +408,14 @@ export const includeTemplateOrderDefault = async (
           } else if (localFound === true) {
             previous.local.push(current);
           } else {
-            warnOrThrowConfig(`No matching 'RECYCLARR' or 'LOCAL' template for '${current.template}'`);
+            failInclude(current, `No matching 'RECYCLARR' or 'LOCAL' template for '${current.template}'`);
           }
 
           break;
         }
+        // Lenient validation passes unknown sources through.
+        default:
+          failInclude(current, `Include '${current.template}' has the unknown source '${current.source}'. Use 'TRASH' or 'RECYCLARR'.`);
       }
 
       return previous;
@@ -430,7 +440,7 @@ export const includeTemplateOrderDefault = async (
   for (const e of mappedIncludes.url) {
     const resolvedTemplate = downloads.get(downloadKey(e));
     if (resolvedTemplate == null) {
-      logger.warn(`Failed to load template from URL: '${e.template}'`);
+      failInclude(e, `Failed to load template from URL: '${e.template}'`);
       continue;
     }
 
@@ -500,4 +510,6 @@ export const includeTemplateOrderDefault = async (
     }
     includeRecyclarrTemplate(prepareTemplate(resolvedTemplate, e), { mergedTemplates, trashCFGroupMapping, cfGroupOptions });
   });
+
+  return { failedIncludes: [...failedIncludes] };
 };

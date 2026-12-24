@@ -185,6 +185,39 @@ describe("DelayProfiles", () => {
     expect(diff?.missingTags).toHaveLength(1);
   });
 
+  describe("with skipDeletions", () => {
+    const config = { default: { order: 5 }, additional: [{ order: 2, tags: ["new"] }] };
+
+    test("keeps existing additional profiles and still updates the default profile", async () => {
+      delayApi.getDelayProfiles.mockResolvedValue([
+        { id: 1, order: 1, tags: [] },
+        { id: 2, order: 1, tags: [1] },
+      ]);
+
+      const diff = await sonarrDelay().calculateDiff(config, [], { skipDeletions: true });
+
+      expect(diff).toMatchObject({ defaultProfileChanged: true, additionalProfilesChanged: false, missingTags: [] });
+      expect(delayProfilesToDiffEntries(diff!).map((entry) => entry.name)).toEqual(["default"]);
+    });
+
+    test("reports no change when only additional profiles differ", async () => {
+      delayApi.getDelayProfiles.mockResolvedValue([
+        { id: 1, order: 5, tags: [] },
+        { id: 2, order: 1, tags: [1] },
+      ]);
+
+      expect(await sonarrDelay().calculateDiff(config, [], { skipDeletions: true })).toBeNull();
+    });
+
+    test("creates additional profiles when the server has none", async () => {
+      delayApi.getDelayProfiles.mockResolvedValue([{ id: 1, order: 5, tags: [] }]);
+
+      const diff = await sonarrDelay().calculateDiff(config, [], { skipDeletions: true });
+
+      expect(diff).toMatchObject({ additionalProfilesChanged: true, missingTags: ["new"] });
+    });
+  });
+
   test("should require new tags to be created", async () => {
     const configProfiles = {
       additional: [

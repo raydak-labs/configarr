@@ -149,6 +149,22 @@ describe("PathRootFolderSync", () => {
       });
     });
 
+    it.each([false, true])("keeps folders missing from config with skipDeletions (dry run: %s)", async (dryRun) => {
+      setDryRun(dryRun);
+      mockApi.getRootfolders.mockResolvedValue([{ id: 8, path: "/gone" }]);
+
+      const result = await new PathRootFolderSync(mockApi).syncRootFolders(["/added"], serverCache, { skipDeletions: true });
+
+      expect(mockApi.deleteRootFolder).not.toHaveBeenCalled();
+      expect(mockApi.addRootFolder).toHaveBeenCalledTimes(dryRun ? 0 : 1);
+      expect(result).toEqual({
+        added: 1,
+        removed: 0,
+        updated: 0,
+        diffEntries: [{ resourceType: "RootFolder", name: "/added", action: "create" }],
+      });
+    });
+
     it("reports the diff but writes nothing on a dry run", async () => {
       setDryRun(true);
       mockApi.getRootfolders.mockResolvedValue([{ id: 8, path: "/gone" }]);

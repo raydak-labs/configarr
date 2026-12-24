@@ -83,6 +83,7 @@ The download-client secret tests seed Deluge clients in Sonarr, so the *arr cont
 | `fixtures/deluge/web.json` | Empty-password Deluge web config for the empty-secret e2e                                                            |
 | `globalSetup.ts`           | Per project: wait for its APIs, warm and snapshot the template repos                                                 |
 | `helpers.ts`               | Clients, config workspaces, assertions, cleanup, snapshot/restore                                                    |
+| `missingInclude.ts`        | Shared test: a URL include that becomes unavailable deletes nothing                                                  |
 | `configarrRunner.ts`       | Bundles configarr; runs it as a process (warm-up) or in the per-file worker (tests)                                  |
 | `configarrWorker.ts`       | Worker entry: one configarr run per stdin job, state reset in between                                                |
 | `config.ts`                | Only the config fragments that are identical for every *arr                                                          |
@@ -132,6 +133,9 @@ Feature × arr × create / update / delete / idempotent (second run Diff Report 
 | Indexers                       | —        | —        | —        | —        | —        | CUDI     |
 | TRaSH/Recyclarr templates      | C        | C        | —        | —        | —        | —        |
 | Include `rename`               | CI       | CI       | —        | —        | —        | —        |
+| Missing include                | CI       | CI       | CI       | CI       | CI       | —        |
+
+Missing include (`missingInclude.ts`, Chaptarr too) serves a URL template from a local server that then answers 503: with every cleanup enabled nothing the template supplied is deleted, creates still happen, and the first complete run cleans up again.
 
 Letters = asserted GET after a configarr write/omit. Root-folder **update** for Sonarr/Radarr/Whisparr is N/A (path identity). Lidarr/Readarr update the folder `name` via YAML. Tags have no update API. Media-arr **CD** is the instance `tags:` / `delete_unmanaged_tags:` block, asserted on Sonarr in `pipeline.e2e.test.ts` and on each Radarr major in `radarr.e2e.test.ts`: it drops a seeded orphan tag while keeping a label listed in `tags` and a label referenced only by a managed delay profile. It is the same schema on all five, so Whisparr, Readarr and Lidarr are not re-asserted. Download clients and indexers stay `enable: false` (configuration only; no live download/search), except the Sonarr, Radarr and Prowlarr Deluge cases that exercise `update_password_on_test_fail` (password-only probe, credential replacement, empty secret) and the Sonarr qBittorrent case that checks an unreachable client keeps its stored secret. Prowlarr indexer fields are matched ignoring case and underscores: `prowlarr.e2e.test.ts` writes `single_file_release_use_filename` on a live schema that spells it that way, then updates it through the camelCase alias. DC **U** is `priority`. The delay-profile mapper is additionally exercised directly per *arr (legacy payload, or `items[]` for Lidarr).
 

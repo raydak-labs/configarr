@@ -5,6 +5,7 @@ import type { DiffEntry, FieldChange } from "../diffReport/diffReport.types";
 import { isSecretFieldName, SECRET_MASK } from "../diffReport/redactSecrets";
 import { getEnvs } from "../env";
 import { buildTagPlaceholders, ensureTags } from "../tags/tags";
+import type { DeletionOptions } from "../types/common.types";
 import type { InputConfigImportList, MergedConfigInstance } from "../types/config.types";
 import { ConfigValidationError } from "../validation";
 
@@ -51,11 +52,16 @@ export abstract class BaseImportListSync<T extends ListResource> {
     void match;
   }
 
-  async validateConfig(block: ListConfig, instance: MergedConfigInstance): Promise<void> {
-    await this.prepare(block, instance, true);
+  async validateConfig(block: ListConfig, instance: MergedConfigInstance, options: DeletionOptions = {}): Promise<void> {
+    await this.prepare(block, instance, true, options);
   }
 
-  private async prepare(block: ListConfig, instance: MergedConfigInstance, allowPlanned: boolean) {
+  private async prepare(
+    block: ListConfig,
+    instance: MergedConfigInstance,
+    allowPlanned: boolean,
+    { skipDeletions = false }: DeletionOptions,
+  ) {
     const items = block.data ?? [];
     if (!items.length && !block.delete_unmanaged?.enabled) return { current: [], prepared: [] };
     await this.validateItems(items);
@@ -106,7 +112,7 @@ export abstract class BaseImportListSync<T extends ListResource> {
       ) {
         throw new ConfigValidationError(`Import list '${config.name}': root folder not found`);
       }
-      if (allowPlanned && instance.root_folders !== undefined) {
+      if (allowPlanned && !skipDeletions && instance.root_folders !== undefined) {
         const targetRetained = plannedRoots.some((root) => root?.replace(/\/+$/, "") === rootFolder.replace(/\/+$/, ""));
         const currentRoot = match?.rootFolderPath;
         const candidates = currentRoot ? roots.filter((root) => root.path?.replace(/\/+$/, "") === currentRoot.replace(/\/+$/, "")) : [];
@@ -146,9 +152,9 @@ export abstract class BaseImportListSync<T extends ListResource> {
     return { current, prepared };
   }
 
-  async sync(block: ListConfig, cache: ServerCache, instance: MergedConfigInstance): Promise<DiffEntry[]> {
+  async sync(block: ListConfig, cache: ServerCache, instance: MergedConfigInstance, options: DeletionOptions = {}): Promise<DiffEntry[]> {
     const items = block.data ?? [];
-    const { current, prepared } = await this.prepare(block, instance, getEnvs().DRY_RUN);
+    const { current, prepared } = await this.prepare(block, instance, getEnvs().DRY_RUN, options);
     const entries: DiffEntry[] = [];
     for (const { config, match, template, profileId, configured, fields } of prepared) {
       const tags = config.tags ?? [];

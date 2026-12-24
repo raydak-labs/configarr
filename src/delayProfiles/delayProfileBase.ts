@@ -3,6 +3,7 @@ import type { DiffEntry, FieldChange } from "../diffReport/diffReport.types";
 import { logger } from "../logger";
 import type { Tag } from "../tags/tag.types";
 import { resolveTagNames } from "../tags/tags";
+import type { DeletionOptions } from "../types/common.types";
 import type { InputConfigDelayProfile } from "../types/config.types";
 import { toEnumOrThrow } from "../util";
 import type { DelayProfileProtocolItem, DelayProfileShared } from "./delayProfile.types";
@@ -117,6 +118,7 @@ export async function calculateDelayProfilesDiffFor<T extends DelayProfileShared
   tags: Tag[],
   serverData: T[],
   compareProfileFields: (config: InputConfigDelayProfile, server: T) => FieldChange[],
+  { skipDeletions = false }: DeletionOptions = {},
 ): Promise<DelayProfilesDiff | null> {
   const { default: configDefault, additional: configAdditional = [] } = delayProfilesObj;
 
@@ -155,6 +157,13 @@ export async function calculateDelayProfilesDiffFor<T extends DelayProfileShared
     additionalProfilesChanged = additionalComparisons.some((c) => !c.equal);
   }
 
+  // Additional profiles are deleted and recreated as a whole, so any change to existing ones is a deletion.
+  const keepAdditional = skipDeletions && additionalProfilesChanged && serverAdditional.length > 0;
+  if (keepAdditional) {
+    logger.warn(`Keeping the additional delay profiles of the server unchanged: changing them would delete them first.`);
+    additionalProfilesChanged = false;
+  }
+
   const additionalProfilesFieldChanges = additionalComparisons.map((c) => c.changes);
 
   if (!defaultProfileChanged && !additionalProfilesChanged) {
@@ -165,7 +174,10 @@ export async function calculateDelayProfilesDiffFor<T extends DelayProfileShared
   logger.info(`DelayProfiles changes detected - default: ${defaultProfileChanged}, additional: ${additionalProfilesChanged}`);
 
   const missingFrom = (profile?: InputConfigDelayProfile) => (profile?.tags ? resolveTagNames(profile.tags, tags).missing : []);
-  const missingTags = [...missingFrom(configDefault), ...configAdditional.flatMap((profile) => missingFrom(profile))];
+  const missingTags = [
+    ...missingFrom(configDefault),
+    ...(keepAdditional ? [] : configAdditional.flatMap((profile) => missingFrom(profile))),
+  ];
 
   return {
     defaultProfileChanged,
@@ -221,9 +233,19 @@ export abstract class BaseDelayProfileSync<T extends DelayProfileShared> {
     return this.api.deleteDelayProfile(id);
   }
 
-  async calculateDiff(delayProfilesObj: { default?: InputConfigDelayProfile; additional?: InputConfigDelayProfile[] }, tags: Tag[]) {
+  async calculateDiff(
+    delayProfilesObj: { default?: InputConfigDelayProfile; additional?: InputConfigDelayProfile[] },
+    tags: Tag[],
+    options: DeletionOptions = {},
+  ) {
     const serverData = await this.loadFromServer();
-    return calculateDelayProfilesDiffFor(delayProfilesObj, tags, serverData, (config, server) => this.compareFields(config, server));
+    return calculateDelayProfilesDiffFor(
+      delayProfilesObj,
+      tags,
+      serverData,
+      (config, server) => this.compareFields(config, server),
+      options,
+    );
   }
 
   async deleteAdditional() {

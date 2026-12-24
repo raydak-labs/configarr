@@ -47,6 +47,7 @@ import {
   teardown,
   waitUntil,
 } from "./helpers";
+import { expectMissingIncludeDeletesNothing } from "./missingInclude";
 
 const qualityProfile = (min_format_score = 0) => ({
   name: "e2e-qp",
@@ -1406,5 +1407,17 @@ describe("radarr (live)", () => {
     const deleted = await syncConfig(yaml(false, false, false), created.workspace);
     assertPipelineSucceeded(deleted.result, ["RADARR"]);
     expect(findNamed(await client.getNotifications(), "e2e-notification")).toBeUndefined();
+  });
+
+  test("a missing include deletes nothing", async () => {
+    const preserved = await preservedRootFolderPaths(client);
+    await expectMissingIncludeDeletesNothing("RADARR", client, {
+      template: {
+        quality_profiles: [qualityProfile()],
+        delay_profiles: { default: delayDefault(1), additional: [{ ...delayDefault(1), order: 1, tags: ["e2e-delay"] }] },
+        root_folders: [E2E_ROOT_B],
+      },
+      instance: { root_folders: [E2E_ROOT_A, ...preserved] },
+    });
   });
 });

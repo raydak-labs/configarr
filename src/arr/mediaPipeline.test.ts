@@ -28,7 +28,7 @@ vi.mock("../env", async (importOriginal) => {
     })),
   };
 });
-vi.mock("../configMerge", () => ({ mergeConfigsAndTemplates: vi.fn(async () => ({ config: {} })) }));
+vi.mock("../configMerge", () => ({ mergeConfigsAndTemplates: vi.fn(async () => ({ config: {}, failedIncludes: [] })) }));
 vi.mock("../customFormats/customFormats", () => ({
   calculateCFsToManage: vi.fn(() => new Set<string>()),
   deleteCustomFormat: vi.fn(async () => undefined),
@@ -163,7 +163,7 @@ const syncs = (order: Order) =>
 beforeEach(() => {
   vi.clearAllMocks();
   setDryRun(false);
-  vi.mocked(mergeConfigsAndTemplates).mockResolvedValue({ config: config() } as never);
+  vi.mocked(mergeConfigsAndTemplates).mockResolvedValue({ config: config(), failedIncludes: [] } as never);
 });
 
 describe("runMediaSyncToQualityProfiles", () => {
@@ -297,6 +297,7 @@ describe("runMediaSyncToQualityProfiles", () => {
       { id: 7, name: "Managed" },
     ] as never);
     vi.mocked(mergeConfigsAndTemplates).mockResolvedValue({
+      failedIncludes: [],
       config: config({
         quality_profiles: [configQp("Managed")],
         delete_unmanaged_quality_profiles: { enabled: true, ignore: ["Ignored"] },
@@ -317,6 +318,7 @@ describe("runMediaSyncToQualityProfiles", () => {
     syncObjects.qp = qpSync(order) as unknown as MediaFeatureSyncs["qp"];
     vi.mocked(syncObjects.qp.loadFromServer).mockResolvedValue([{ id: 5, name: "Unmanaged" }] as never);
     vi.mocked(mergeConfigsAndTemplates).mockResolvedValue({
+      failedIncludes: [],
       config: config({ quality_profiles: [configQp("Managed")], delete_unmanaged_quality_profiles: { enabled: true } }),
     } as never);
 
@@ -328,6 +330,7 @@ describe("runMediaSyncToQualityProfiles", () => {
   it("rethrows ConfigValidationError from the TRaSH quality definition loader", async () => {
     const order: Order = [];
     vi.mocked(mergeConfigsAndTemplates).mockResolvedValue({
+      failedIncludes: [],
       config: config({ quality_definition: { type: "sonarr-4-custom-formats" } }),
     } as never);
 
@@ -345,6 +348,7 @@ describe("runMediaSyncToQualityProfiles", () => {
   it("logs and swallows non-validation failures of the TRaSH quality definition loader", async () => {
     const order: Order = [];
     vi.mocked(mergeConfigsAndTemplates).mockResolvedValue({
+      failedIncludes: [],
       config: config({ quality_definition: { type: "sonarr-4-custom-formats" } }),
     } as never);
 

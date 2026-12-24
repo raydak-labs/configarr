@@ -186,3 +186,23 @@ test.each([
     ),
   ).resolves.toBeUndefined();
 });
+
+test("does not treat an unlisted root folder as scheduled for removal when deletions are skipped", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (request: Request) => {
+      const path = new URL(request.url).pathname;
+      if (path.endsWith("/importlist/schema")) return Response.json([{ implementation: "Provider", fields: [] }]);
+      if (path.endsWith("/importlist")) return Response.json([]);
+      if (path.endsWith("/qualityprofile")) return Response.json([{ id: 1, name: "HD" }]);
+      if (path.endsWith("/rootfolder")) return Response.json([{ id: 1, path: "/template" }]);
+      throw new Error(`Unexpected path: ${path}`);
+    }),
+  );
+  const sync = new RadarrImportListSync(new RadarrClient("http://radarr.test", "key"));
+  const lists = { data: [{ name: "list", type: "Provider", quality_profile: "HD", root_folder: "/template" }] };
+  const instance = { custom_formats: [], quality_profiles: [], root_folders: ["/own"] };
+
+  await expect(sync.validateConfig(lists, instance)).rejects.toThrow("root folder is scheduled for removal");
+  await expect(sync.validateConfig(lists, instance, { skipDeletions: true })).resolves.toBeUndefined();
+});

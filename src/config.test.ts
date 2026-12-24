@@ -1204,6 +1204,38 @@ describe("mergeConfigsAndTemplates", () => {
     expect(result.config.quality_profiles.length).toBe(0);
   });
 
+  test("returns the includes that could not be loaded next to the merged rest", async () => {
+    vi.spyOn(reclarrImporter, "loadRecyclarrTemplates").mockReturnValue(new Map());
+    vi.spyOn(localImporter, "loadLocalRecyclarrTemplate").mockReturnValue(new Map([["found", { tags: ["from-template"] }]]));
+    vi.spyOn(trashGuide, "loadQPFromTrash").mockResolvedValue(new Map());
+    vi.spyOn(trashGuide, "loadAllQDsFromTrash").mockResolvedValue(new Map());
+    vi.spyOn(trashGuide, "loadTrashCustomFormatGroups").mockResolvedValue(new Map());
+    const load = vi.spyOn(urlImporter, "loadTemplateFromUrl").mockResolvedValue(null);
+    const url = "https://example.com/unreachable.yml";
+    const merge = (include: InputConfigArrInstance["include"]) =>
+      mergeConfigsAndTemplates({}, { include, api_key: "test", base_url: "http://sonarr:8989" }, "SONARR");
+
+    try {
+      const result = await merge([
+        { template: "found" },
+        { template: url },
+        { template: url },
+        { template: "missing-trash", source: "TRASH" },
+        { template: "missing-recyclarr", source: "RECYCLARR" },
+        { template: "missing-local" },
+        // Lenient validation passes unknown sources through.
+        { template: "found", source: "LOCAL" as never },
+      ]);
+
+      expect(result.config.tags).toEqual(["from-template"]);
+      expect([...result.failedIncludes].sort()).toEqual(["found", url, "missing-local", "missing-recyclarr", "missing-trash"].sort());
+      expect((await merge([{ template: "found" }])).failedIncludes).toEqual([]);
+      expect((await merge(undefined)).failedIncludes).toEqual([]);
+    } finally {
+      load.mockRestore();
+    }
+  });
+
   test("throws on unknown include templates when enforcement is enabled", async () => {
     const envs = env.getEnvs();
     const spy = vi.spyOn(env, "getEnvs").mockReturnValue({

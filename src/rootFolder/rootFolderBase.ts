@@ -4,6 +4,7 @@ import type { DiffEntry, FieldChange } from "../diffReport/diffReport.types";
 import { getEnvs } from "../env";
 import { logger } from "../logger";
 import { buildTagPlaceholders, ensureTags, resolveTagNames } from "../tags/tags";
+import type { DeletionOptions } from "../types/common.types";
 import type { InputConfigRootFolder } from "../types/config.types";
 import { compareObjectsCarr } from "../util";
 import { ConfigValidationError } from "../validation";
@@ -79,12 +80,17 @@ export abstract class BaseRootFolderSync<TConfig extends InputConfigRootFolder =
     return this.getApi().deleteRootFolder(id);
   }
 
-  async syncRootFolders(rootFolders: TConfig[], serverCache: ServerCache): Promise<RootFolderSyncResult> {
-    const diff = await this.calculateDiff(rootFolders, serverCache);
+  async syncRootFolders(
+    rootFolders: TConfig[],
+    serverCache: ServerCache,
+    { skipDeletions = false }: DeletionOptions = {},
+  ): Promise<RootFolderSyncResult> {
+    const fullDiff = await this.calculateDiff(rootFolders, serverCache);
 
-    if (!diff) {
+    if (!fullDiff) {
       return { added: 0, removed: 0, updated: 0, diffEntries: [] };
     }
+    const diff = skipDeletions ? { ...fullDiff, notAvailableAnymore: [] } : fullDiff;
 
     const diffEntries = rootFolderDiffToDiffEntries(diff);
 

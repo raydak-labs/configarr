@@ -39,6 +39,7 @@ import {
   teardown,
   waitUntil,
 } from "./helpers";
+import { expectMissingIncludeDeletesNothing } from "./missingInclude";
 
 const chaptarrConfig = (instance: Record<string, unknown> = {}, root: Record<string, unknown> = {}) =>
   mediaConfig("CHAPTARR", { media_type: "ebook", ...instance }, root);
@@ -647,5 +648,24 @@ describe("chaptarr (live)", () => {
     } finally {
       await client.updateHostConfig(String(original.id), original);
     }
+  });
+
+  test("a missing include deletes nothing", async () => {
+    const preserved = await preservedChaptarrRootFolders(client);
+    const ignore = [...new Set([...nonE2eNames(await client.getMetadataProfiles()), "None"])];
+    await expectMissingIncludeDeletesNothing("CHAPTARR", client, {
+      template: {
+        quality_profiles: [qualityProfile()],
+        metadata_profiles: [metadataProfile()],
+        delay_profiles: { default: delayDefault(1), additional: [{ ...delayDefault(1), order: 1, tags: ["e2e-delay"] }] },
+        root_folders: [rootFolder(E2E_ROOT_B, "e2e-root-b")],
+      },
+      instance: {
+        media_type: "ebook",
+        root_folders: [rootFolder(E2E_ROOT_A, "e2e-root"), ...preserved],
+        delete_unmanaged_metadata_profiles: { enabled: true, ignore },
+      },
+      extraNames: async () => (await client.getMetadataProfiles()).map((profile) => profile.name ?? ""),
+    });
   });
 });

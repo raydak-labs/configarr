@@ -246,7 +246,10 @@ function resolveProfileQualityDefinitions(
   });
 }
 
-/** Merge global, template, and instance config into one validated instance. */
+/**
+ * Merge global, template, and instance config into one validated instance. `failedIncludes` lists the includes
+ * that could not be loaded: the config lacks their content, so it must not decide what is unmanaged.
+ */
 export const mergeConfigsAndTemplates = async (
   globalConfig: InputConfigSchema,
   instanceConfig: InputConfigArrInstance,
@@ -256,7 +259,7 @@ export const mergeConfigsAndTemplates = async (
     mediaManagement?: MediaNamingMapper;
     qualityDefinitions?: QualityDefinitionShared[];
   } = {},
-): Promise<{ config: MergedConfigInstance }> => {
+): Promise<{ config: MergedConfigInstance; failedIncludes: string[] }> => {
   const localTemplateMap = loadLocalRecyclarrTemplate(arrType);
   let recyclarrTemplateMap: Map<string, MappedTemplates> = new Map();
   let trashTemplates: Map<string, TrashQP> = new Map();
@@ -289,8 +292,9 @@ export const mergeConfigsAndTemplates = async (
     silenceRequiredCfGroupExclusionWarnings: globalConfig.silenceRequiredCfGroupExclusionWarnings === true,
   };
   warnOnBooleanDeleteUnmanaged(instanceConfig, "instance");
+  let failedIncludes: string[] = [];
   if (instanceConfig.include) {
-    await includeTemplateOrderDefault(
+    ({ failedIncludes } = await includeTemplateOrderDefault(
       instanceConfig.include,
       {
         recyclarr: recyclarrTemplateMap,
@@ -307,7 +311,7 @@ export const mergeConfigsAndTemplates = async (
       {
         mergedTemplates,
       },
-    );
+    ));
   }
 
   // Expand groups before direct custom formats.
@@ -550,5 +554,5 @@ export const mergeConfigsAndTemplates = async (
   // Log section names only; download-client fields contain secrets.
   logger.debug(`Merged config sections: '${Object.keys(validatedConfig).join(", ")}'`);
 
-  return { config: validatedConfig };
+  return { config: validatedConfig, failedIncludes };
 };

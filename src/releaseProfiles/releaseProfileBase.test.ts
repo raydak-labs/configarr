@@ -101,6 +101,21 @@ describe("ReleaseProfiles", () => {
     expect(result.removed).toBe(1);
   });
 
+  test.each([false, true])("keeps unmatched server profiles with skipDeletions (dry run: %s)", async (dryRun) => {
+    vi.mocked(getEnvs).mockReturnValue({ DRY_RUN: dryRun, LOG_LEVEL: "silent", CONFIGARR_VERSION: "test" } as never);
+    api.getReleaseProfiles.mockResolvedValue([{ id: 2, name: "gone", enabled: true, required: [], ignored: [], indexerId: 0, tags: [] }]);
+
+    const result = await namedSync().sync([{ name: "new", required: ["hevc"] }], cache(), { skipDeletions: true });
+
+    expect(api.deleteReleaseProfile).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      added: 1,
+      removed: 0,
+      updated: 0,
+      diffEntries: [{ resourceType: "ReleaseProfile", name: "new", action: "create" }],
+    });
+  });
+
   test("empty list deletes all server profiles", async () => {
     api.getReleaseProfiles.mockResolvedValue([{ id: 9, name: "old", enabled: true, required: ["a"], ignored: [], indexerId: 0, tags: [] }]);
 

@@ -4,6 +4,7 @@ import { logger } from "./logger";
 import { normalizeTemplateCustomFormats } from "./templateCustomFormats";
 import type { MappedTemplates } from "./types/common.types";
 import { type TrashQP, TrashQPSchema, type TrashQualityDefinition, TrashQualityDefinitionSchema } from "./types/trashguide.types";
+import { isRecord } from "./validation";
 
 export const isUrl = (str: string): boolean => {
   try {
@@ -54,19 +55,26 @@ const loadRecyclarrTemplateFromUrl = async (url: string): Promise<MappedTemplate
     logger.debug(`Loading template from URL: ${url}`);
     const response = await ky.get(url, { timeout: 30000 });
     const content = await response.text();
-    const parsed = yaml.parse(content) as MappedTemplates;
+    const parsed: unknown = yaml.parse(content);
 
     if (parsed == null) {
       logger.warn(`Template content from URL '${url}' is empty. Ignoring.`);
       return null;
     }
 
-    if (parsed.custom_formats) {
-      parsed.custom_formats = normalizeTemplateCustomFormats(parsed.custom_formats, "Template from URL", url);
+    // An error or login page answered with HTTP 200 can parse as a plain YAML string.
+    if (!isRecord(parsed)) {
+      logger.warn(`Template content from URL '${url}' is not a YAML mapping. Ignoring.`);
+      return null;
+    }
+    const template: MappedTemplates = parsed;
+
+    if (template.custom_formats) {
+      template.custom_formats = normalizeTemplateCustomFormats(template.custom_formats, "Template from URL", url);
     }
 
     logger.debug(`Successfully loaded template from URL: ${url}`);
-    return parsed;
+    return template;
   } catch (error) {
     logger.error(`Failed to load template from URL '${url}': ${error instanceof Error ? error.message : String(error)}`);
     return null;

@@ -90,6 +90,15 @@ describe("url-template-importer", () => {
         expect(result).toBeNull();
       });
 
+      test.each(["<html><body>Please log in</body></html>", "- just\n- a list"])(
+        "should reject content that is not a mapping: %s",
+        async (content) => {
+          mockKyGet.mockResolvedValue({ text: async () => content });
+
+          expect(await loadTemplateFromUrl("https://example.com/template.yml")).toBeNull();
+        },
+      );
+
       test("should transform custom formats with quality_profiles to assign_scores_to", async () => {
         const template: MappedTemplates = {
           custom_formats: [
