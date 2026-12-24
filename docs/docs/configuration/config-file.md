@@ -534,6 +534,8 @@ sonarr:
               - WEBRip-1080p
 ```
 
+If a profile name is defined more than once, for example in a template and in your own `quality_profiles`, the definitions are merged and `reset_unmatched_scores` is enabled unless one of them sets it. Set `enabled: false` to keep scores you manage in the app.
+
 Quality groups are named sets of qualities. The \*arr apps number groups from `1000` upwards,
 and a cutoff (and `upgrade.until_quality`) refers to that number. Configarr keeps the number
 stable: on update it reuses the id the server already uses for a group with the same name, and only
@@ -731,7 +733,7 @@ Notes:
 
 - not supported in templates and will therefore not be merged!
 - a clone can be the source of another clone, in any order
-- if several entries share the same `to`, the clone combines all sources and later entries win
+- if several entries share the same `to`, the clone combines all sources and later entries win. An assignment without a `score` does not replace a score from an earlier source
 - unknown sources and loops are logged as a warning, or stop the run with `CONFIGARR_ENFORCE_CONFIG_VALIDATION=true`
 - clone order will be displayed in `DEBUG` log
 - **experimental**, available since `v1.10.0`
