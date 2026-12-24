@@ -13,6 +13,7 @@ import { resolveQualityName } from "./qualityDefinitions/qualityDefinition";
 import type { QualityDefinitionShared } from "./qualityDefinitions/qualityDefinition.types";
 import { filterInvalidQualityProfiles } from "./qualityProfiles/qualityProfileBase";
 import { applyQualityProfileClones } from "./qualityProfiles/qualityProfileClone";
+import { applyQualityProfileRenames } from "./qualityProfiles/qualityProfileRename";
 import { loadRecyclarrTemplates } from "./recyclarr-importer";
 import {
   loadAllQDsFromTrash,
@@ -406,45 +407,10 @@ export const mergeConfigsAndTemplates = async (
   }
 
   if (instanceConfig.renameQualityProfiles && instanceConfig.renameQualityProfiles.length > 0) {
-    const renameOrder: string[] = [];
+    const renameOrder = instanceConfig.renameQualityProfiles.map(({ from, to }) => `'${from}' -> '${to}'`);
+    logger.debug(`Will rename quality profiles in this order: ${renameOrder}`);
 
-    instanceConfig.renameQualityProfiles.forEach((e) => {
-      const renameFrom = e.from;
-      const renameTo = e.to;
-
-      renameOrder.push(`'${renameFrom}' -> '${renameTo}'`);
-
-      let renamedQPReferences = 0;
-      let renamedCFAssignments = 0;
-
-      mergedTemplates.quality_profiles.forEach((p) => {
-        if (p.name === renameFrom) {
-          p.name = renameTo;
-          renamedQPReferences += 1;
-        }
-      });
-
-      mergedTemplates.custom_formats.forEach((p) => {
-        p.assign_scores_to?.some((cf) => {
-          if (cf.name === renameFrom) {
-            cf.name = renameTo;
-            renamedCFAssignments += 1;
-            return true;
-          }
-          return false;
-        });
-      });
-
-      if (renamedQPReferences + renamedCFAssignments > 0) {
-        logger.debug(
-          `Renamed profile from '${renameFrom}' to '${renameTo}'. Found QP references ${renamedQPReferences}, CF references ${renamedCFAssignments}`,
-        );
-      }
-    });
-
-    if (renameOrder.length > 0) {
-      logger.debug(`Will rename quality profiles in this order: ${renameOrder}`);
-    }
+    Object.assign(mergedTemplates, applyQualityProfileRenames(mergedTemplates, instanceConfig.renameQualityProfiles));
   }
 
   if (instanceConfig.cloneQualityProfiles && instanceConfig.cloneQualityProfiles.length > 0) {
