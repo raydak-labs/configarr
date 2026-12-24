@@ -15,21 +15,18 @@ export const isUrl = (str: string): boolean => {
   }
 };
 
-/** The settings `includeRecyclarrTemplate` merges. It ignores every other key, so those do not make content a template. */
-export const TEMPLATE_SETTINGS: ReadonlySet<string> = new Set([
+/** Lists and mappings that `includeRecyclarrTemplate` merges. */
+export const TEMPLATE_SECTIONS = [
   "custom_format_groups",
   "custom_formats",
   "customFormatDefinitions",
   "delay_profiles",
-  "delete_unmanaged_metadata_profiles",
-  "delete_unmanaged_tags",
   "download_clients",
   "indexer_config",
   "indexer_settings",
   "media_management",
   "media_naming",
   "media_naming_api",
-  "media_type",
   "metadata",
   "metadata_profiles",
   "notifications",
@@ -38,6 +35,14 @@ export const TEMPLATE_SETTINGS: ReadonlySet<string> = new Set([
   "release_profiles",
   "root_folders",
   "tags",
+] as const satisfies (keyof MappedTemplates)[];
+
+/** Everything `includeRecyclarrTemplate` uses. Content with none of these keys is not a template. */
+export const TEMPLATE_SETTINGS: ReadonlySet<string> = new Set([
+  ...TEMPLATE_SECTIONS,
+  "delete_unmanaged_metadata_profiles",
+  "delete_unmanaged_tags",
+  "media_type",
 ] satisfies (keyof MappedTemplates)[]);
 
 const loadTrashTemplateFromUrl = async (url: string): Promise<TrashQP | TrashQualityDefinition | null> => {
@@ -87,12 +92,12 @@ const loadRecyclarrTemplateFromUrl = async (url: string): Promise<MappedTemplate
       return null;
     }
 
-    // An error or login page answered with HTTP 200 can parse as a plain YAML string.
+    // An error page answered with HTTP 200 can parse as a YAML string.
     if (!isRecord(parsed)) {
       logger.warn(`Template content from URL '${url}' is not a YAML mapping. Ignoring.`);
       return null;
     }
-    // A JSON error body, or a TRaSH-Guides template without `source: TRASH`, would merge as an empty template.
+    // For example a JSON error body.
     if (!Object.keys(parsed).some((key) => TEMPLATE_SETTINGS.has(key))) {
       logger.warn(
         `Template content from URL '${url}' has no known template settings. TRaSH-Guides templates need 'source: TRASH'. Ignoring.`,

@@ -54,7 +54,7 @@ describe("url-template-importer", () => {
   test("every config key is either merged from a template or known to be ignored there", () => {
     const ignored = Object.keys(InputConfigArrInstanceSchema.shape).filter((key) => !TEMPLATE_SETTINGS.has(key));
 
-    // A new key fails here: add it to TEMPLATE_SETTINGS if `includeRecyclarrTemplate` merges it, else to this list.
+    // Add a new key to TEMPLATE_SETTINGS if `includeRecyclarrTemplate` merges it, else to this list.
     expect(ignored.sort()).toEqual([
       "api_key",
       "base_url",

@@ -1223,7 +1223,6 @@ describe("mergeConfigsAndTemplates", () => {
         { template: "missing-trash", source: "TRASH" },
         { template: "missing-recyclarr", source: "RECYCLARR" },
         { template: "missing-local" },
-        // Lenient validation passes unknown sources through.
         { template: "found", source: "LOCAL" as never },
       ]);
 

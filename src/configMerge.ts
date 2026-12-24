@@ -246,10 +246,7 @@ function resolveProfileQualityDefinitions(
   });
 }
 
-/**
- * Merge global, template, and instance config into one validated instance. `failedIncludes` lists the includes
- * that could not be loaded: the config lacks their content, so it must not decide what is unmanaged.
- */
+/** Merge global, template, and instance config. With `failedIncludes` the config is incomplete and must not decide what is unmanaged. */
 export const mergeConfigsAndTemplates = async (
   globalConfig: InputConfigSchema,
   instanceConfig: InputConfigArrInstance,

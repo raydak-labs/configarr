@@ -1,9 +1,6 @@
 import type { MergedConfigInstance } from "../types/config.types";
 
-/**
- * Turns every opt-in cleanup off. Feature code and its preflight checks read the cleanup settings from the
- * config, so both see that nothing gets removed. Features that delete without an opt-in take `skipDeletions`.
- */
+/** Covers the opt-in cleanups only. Features that delete without an opt-in take `skipDeletions`. */
 export const withoutDeletions = (config: MergedConfigInstance): MergedConfigInstance => ({
   ...config,
   delete_unmanaged_custom_formats: undefined,

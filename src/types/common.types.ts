@@ -41,9 +41,8 @@ export type MappedTemplates = Partial<
 
 export type MappedMergedTemplates = MappedTemplates & Required<Pick<MappedTemplates, "custom_formats" | "quality_profiles">>;
 
-/** For features that delete without a `delete_unmanaged` opt-in. */
 export type DeletionOptions = {
-  /** Set when an include could not be loaded: the config is incomplete, so nothing may be deleted because of it. */
+  /** Set when an include could not be loaded, so the config is incomplete. */
   skipDeletions?: boolean;
 };
 

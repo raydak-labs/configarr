@@ -10,7 +10,6 @@ const objectShape = (schema: unknown): Record<string, unknown> | undefined => {
   return inner instanceof z.ZodObject ? inner.shape : undefined;
 };
 
-/** Every cleanup setting of the instance schema, as `[key]` or `[section, key]`. */
 const cleanupPaths = Object.entries(InputConfigArrInstanceSchema.shape).flatMap(([key, schema]) =>
   isCleanupKey(key)
     ? [[key]]
@@ -22,7 +21,7 @@ const cleanupPaths = Object.entries(InputConfigArrInstanceSchema.shape).flatMap(
 const read = (value: unknown, path: string[]) => path.reduce<unknown>((current, key) => (current as Record<string, unknown>)[key], value);
 
 describe("withoutDeletions", () => {
-  // Built from the schema, so a cleanup added later fails here until it is turned off too.
+  // Built from the schema so that a cleanup added later fails here.
   it.each(cleanupPaths.map((path) => [path.join("."), path] as const))("turns off %s", (_name, path) => {
     const enabled = path.reduceRight<unknown>((value, key) => ({ [key]: value }), { enabled: true });
 

@@ -1,9 +1,4 @@
-/**
- * An include that could not be loaded must never delete anything on the server.
- *
- * Runs the real Lidarr syncer, config merge and feature syncs against a fake client: Lidarr has every
- * cleanup of the media pipeline except import lists. Only the template download and local templates are stubbed.
- */
+// Uses the Lidarr syncer because Lidarr has every cleanup of the media pipeline except import lists.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getClient } from "../clients/client";
 import { getEnvs } from "../env";
@@ -26,7 +21,6 @@ const TEMPLATE_URL = "https://templates.example.com/music.yml";
 const setEnvs = (envs: { DRY_RUN?: boolean; CONFIGARR_ENFORCE_CONFIG_VALIDATION?: boolean } = {}) =>
   vi.mocked(getEnvs).mockReturnValue({ DRY_RUN: false, CONFIGARR_ENFORCE_CONFIG_VALIDATION: false, ...envs } as never);
 
-/** Every resource an earlier run created from the template, next to the ones the instance config defines. */
 const createClient = () => ({
   getSystemStatus: vi.fn(async () => ({ version: "3.0.0" })),
   getLanguages: vi.fn(async () => []),
@@ -70,7 +64,6 @@ type FakeClient = ReturnType<typeof createClient>;
 
 const cleanup = { enabled: true };
 
-/** Opts into every cleanup and sets the four features that delete without an opt-in. */
 const instance = (include?: InputConfigArrInstance["include"]): InputConfigArrInstance => ({
   base_url: "http://lidarr:8686",
   api_key: "test",
@@ -146,6 +139,10 @@ describe("media pipeline with an include that could not be loaded", () => {
     "customFormatDefinitions: maintenance",
     "customFormatDefinitions: false",
     '{ "message": "Too many requests" }',
+    "quality_profiles: false",
+    "download_clients: 0",
+    'custom_formats: ""',
+    "tags: some text",
   ])("deletes nothing when the template content is unusable: %s", async (content) => {
     mockKyGet.mockResolvedValue({ text: async () => content });
 
@@ -168,7 +165,6 @@ describe("media pipeline with an include that could not be loaded", () => {
     expect(client.addRootFolder).toHaveBeenCalledWith(expect.objectContaining({ path: "/own" }));
     expect(client.createReleaseProfile).toHaveBeenCalledOnce();
     expect(client.createRemotePathMapping).toHaveBeenCalledWith(expect.objectContaining({ host: "own" }));
-    // Creating it would replace the additional profile on the server.
     expect(client.createDelayProfile).not.toHaveBeenCalled();
     expect(errors).toEqual([]);
   });

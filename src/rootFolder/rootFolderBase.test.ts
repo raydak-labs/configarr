@@ -170,7 +170,6 @@ describe("PathRootFolderSync", () => {
       "rejects an entry without a usable path before deleting anything: %j",
       async (entry) => {
         mockApi.getRootfolders.mockResolvedValue([{ id: 8, path: "/gone" }]);
-        // Lenient validation passes such entries through.
         const folders = [entry] as unknown as InputConfigRootFolder[];
 
         await expect(new PathRootFolderSync(mockApi).syncRootFolders(folders, serverCache)).rejects.toThrow("'path'");

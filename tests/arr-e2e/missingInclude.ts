@@ -19,13 +19,12 @@ import {
 const BASE_RELEASE = "e2e-include-base";
 const EXTRA_RELEASE = "e2e-include-extra";
 
-/** Serves YAML templates on a local port. While `down`, `/extra.yml` answers 503 like an unavailable host. */
 async function startTemplateServer(templates: Record<string, unknown>): Promise<{ url: string; setDown: (down: boolean) => void }> {
   let down = false;
   const server = createServer((request, response) => {
     const path = request.url ?? "";
     if (down && path === "/extra.yml") {
-      // Retry at once: the retries themselves are not under test.
+      // Keeps the client from waiting between its retries.
       response.writeHead(503, { "Retry-After": "0" }).end();
     } else {
       response.end(stringify(templates[path]));
@@ -44,29 +43,25 @@ async function startTemplateServer(templates: Record<string, unknown>): Promise<
   };
 }
 
-/**
- * `/extra.yml` supplies one resource per cleanup, then becomes unavailable. Nothing may disappear, while the
- * release profile of the still available `/base.yml` gets created. The next complete run cleans up again.
- */
+/** `/extra.yml` supplies one resource per cleanup and then becomes unavailable, while `/base.yml` stays available. */
 export async function expectMissingIncludeDeletesNothing(
   kind: MediaArrType,
   client: MediaArrClient,
   app: {
-    /** Template content that differs per *arr: `quality_profiles` with `e2e-qp`, `delay_profiles`, `root_folders`, ... */
+    /** Needs a quality profile `e2e-qp`. */
     template: Record<string, unknown> & { delay_profiles: { default: unknown; additional: unknown[] } };
-    /** Instance settings that differ per *arr. `root_folders` has to list the folders that must stay. */
+    /** `root_folders` has to list the folders that must stay. */
     instance: Record<string, unknown> & { root_folders: unknown[] };
-    /** Names of resources only this *arr has. */
     extraNames?: () => Promise<string[]>;
   },
 ): Promise<void> {
-  // Leftovers of earlier tests would be deleted by the first run, or block it while in use.
+  // Leftovers of earlier tests could block the first run.
   await cleanupMediaE2e(client);
   onTestFinished(() => cleanupMediaE2e(client));
 
   const blackhole = blackholeFromSchema(await client.getDownloadClientSchema());
   expect(blackhole, "TorrentBlackhole/UsenetBlackhole schema").toBeTruthy();
-  // A mapping of its own: a non-empty list deletes unlisted mappings without an opt-in.
+  // A non-empty list deletes unlisted mappings even without the opt-in.
   const ownPath = { host: "e2e-own-host", remote_path: "/downloads", local_path: E2E_ROOT_A };
   const serverPaths = (await client.getRemotePathMappings()).map((mapping) => ({
     host: mapping.host ?? "",

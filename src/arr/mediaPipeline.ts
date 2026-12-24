@@ -210,7 +210,7 @@ export type MediaSyncContext<T extends MediaArrType = MediaArrType> = {
   collector: DiffCollector;
   syncs: MediaFeatureSyncs<T>;
   qualityDefinitionDefaults: TrashQualityDefinitionQuality[];
-  /** An include could not be loaded. `config` already has every opt-in cleanup turned off. */
+  /** Only for features that delete without an opt-in: `config` already has the opt-in cleanups turned off. */
   skipDeletions: boolean;
 };
 

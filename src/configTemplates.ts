@@ -25,7 +25,7 @@ import {
   type TrashQualityDefinitionQuality,
   TrashQualityDefinitionSchema,
 } from "./types/trashguide.types";
-import { isUrl, loadTemplateFromUrl } from "./url-template-importer";
+import { isUrl, loadTemplateFromUrl, TEMPLATE_SECTIONS } from "./url-template-importer";
 import { ConfigValidationError, warnOrThrowConfig } from "./validation";
 
 export const expandAndAppendCustomFormatGroups = (
@@ -98,9 +98,22 @@ const profilePartsOnly = ({ quality_profiles, custom_formats, custom_format_grou
   custom_format_groups,
 });
 
+/** The merge would skip a section like `quality_profiles: false` silently. A blank key (null) means no entries and stays. */
+const withoutBrokenSections = (template: MappedTemplates, failInclude: (message: string) => void): MappedTemplates => {
+  const usable = { ...template };
+  for (const key of TEMPLATE_SECTIONS) {
+    const value: unknown = usable[key];
+    if (value != null && typeof value !== "object") {
+      failInclude(`'${key}' in template must be a list or a mapping. Ignoring.`);
+      delete usable[key];
+    }
+  }
+  return usable;
+};
+
 /** Merge one Recyclarr-shaped template into accumulated config. */
 const includeRecyclarrTemplate = (
-  template: MappedTemplates,
+  content: MappedTemplates,
   {
     mergedTemplates,
     trashCFGroupMapping,
@@ -110,10 +123,10 @@ const includeRecyclarrTemplate = (
     mergedTemplates: MappedMergedTemplates;
     trashCFGroupMapping: TrashCFGroupMapping;
     cfGroupOptions?: TransformTrashCFGroupsOptions;
-    /** Reports content that had to be dropped, so its resources are not mistaken for unmanaged ones. */
     failInclude: (message: string) => void;
   },
 ) => {
+  const template = withoutBrokenSections(content, failInclude);
   warnOnBooleanDeleteUnmanaged(template, "template");
   if (template.custom_format_groups) {
     expandAndAppendCustomFormatGroups(template.custom_format_groups, trashCFGroupMapping, mergedTemplates, cfGroupOptions);
@@ -180,7 +193,6 @@ const includeRecyclarrTemplate = (
     mergedTemplates.media_naming_api = { ...mergedTemplates.media_naming_api, ...template.media_naming_api };
   }
 
-  // A blank key (null) means no entries; any other value that is not a list is broken content.
   if (template.customFormatDefinitions != null) {
     if (Array.isArray(template.customFormatDefinitions)) {
       mergedTemplates.customFormatDefinitions = [...(mergedTemplates.customFormatDefinitions || []), ...template.customFormatDefinitions];
@@ -318,7 +330,6 @@ const applyQualityDefinitionFromInclude = (
   logger.info(`QualityDefinition: Applied '${qd.type}' from include (${qualities.length} qualities).`);
 };
 
-/** Merges all includes and returns the ones that could not be (fully) loaded; their content is missing from the merge. */
 export const includeTemplateOrderDefault = async (
   include: InputConfigIncludeItem[],
   {

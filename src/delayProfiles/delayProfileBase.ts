@@ -157,7 +157,6 @@ export async function calculateDelayProfilesDiffFor<T extends DelayProfileShared
     additionalProfilesChanged = additionalComparisons.some((c) => !c.equal);
   }
 
-  // Additional profiles are deleted and recreated as a whole, so any change to existing ones is a deletion.
   const keepAdditional = skipDeletions && additionalProfilesChanged && serverAdditional.length > 0;
   if (keepAdditional) {
     logger.warn(`Keeping the additional delay profiles of the server unchanged: changing them would delete them first.`);
@@ -263,7 +262,7 @@ export abstract class BaseDelayProfileSync<T extends DelayProfileShared> {
   }
 
   async recreateAdditionalFromConfig(profiles: InputConfigDelayProfile[], tags: Tag[], { skipDeletions = false }: DeletionOptions = {}) {
-    // The diff only gets here with `skipDeletions` when the server had none; one added since then must stay.
+    // With `skipDeletions` the server had none when the diff was made; one added since then must stay.
     if (!skipDeletions) await this.deleteAdditional();
     for (const profile of profiles) {
       await this.createOnServer(this.mapToServer(profile, tags));
