@@ -2670,7 +2670,7 @@ describe("custom_formats ordering", () => {
       expect(config.metadata_profiles).toHaveLength(1);
     });
 
-    test("downloads a repeated URL only once", async () => {
+    test("shares one download between all includes of a URL", async () => {
       const template = { quality_profiles: [{ ...dummyProfile, name: "WEB" }], metadata_profiles: [{ name: "MP" }] };
       const url = "https://example.com/web.yml";
       const include = [
@@ -2684,10 +2684,12 @@ describe("custom_formats ordering", () => {
       expect(config.metadata_profiles).toEqual([{ name: "MP" }]);
       expect(load).toHaveBeenCalledTimes(1);
 
-      // A failed download fails for every include of the URL, instead of leaving out only some of the profiles.
+      // A later include tries again after a failed download, and the result counts for all of them.
       load.mockReset().mockResolvedValueOnce(null).mockResolvedValue(template);
+      expect((await merge({ include })).profiles.map((p) => p.name)).toEqual(["Main", "Kids"]);
+
+      load.mockReset().mockResolvedValue(null);
       expect((await merge({ include })).profiles).toEqual([]);
-      expect(load).toHaveBeenCalledTimes(1);
     });
 
     test("lets the last include win when a template is repeated without rename", async () => {
