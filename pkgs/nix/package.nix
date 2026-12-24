@@ -3,6 +3,9 @@
   pkgs,
   src,
   version ? "1.44.1",
+  # pnpmDeps.hash is only valid for one pnpm major. The NixOS module builds with
+  # the host's nixpkgs, where the unversioned pnpm can be a different major.
+  pnpm ? pkgs.pnpm_11,
   ...
 }:
 pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
@@ -41,7 +44,7 @@ pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
   nativeBuildInputs = [
     pkgs.makeBinaryWrapper
     pkgs.nodejs_24
-    pkgs.pnpm
+    pnpm
     pkgs.pnpmConfigHook
   ];
 
@@ -50,6 +53,7 @@ pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
   pnpmDeps = pkgs.fetchPnpmDeps {
     fetcherVersion = 4;
     hash = "sha256-DKxcvHs1fvgsuJR/C8DEhTpkpC8qmxmEs6ZCzowUows=";
+    inherit pnpm;
     inherit (finalAttrs) pname src version;
   };
 
