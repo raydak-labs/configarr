@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.44.1](https://github.com/raydak-labs/configarr/compare/v1.44.0...v1.44.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **config:** never delete resources when an include cannot be loaded ([#688](https://github.com/raydak-labs/configarr/issues/688)) (@BlackDark) ([ebb0243](https://github.com/raydak-labs/configarr/commit/ebb0243be07e0f4ef466fb4a6a4e28e7b796772b))
+
 ## [1.44.0](https://github.com/raydak-labs/configarr/compare/v1.43.1...v1.44.0) (2026-12-24)
 
 
