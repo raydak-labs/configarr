@@ -112,7 +112,7 @@ sonarr:
 - When loading TRaSH-Guides templates from URLs, specify `source: TRASH` in the include entry
 - Network requests have a 30-second timeout
 
-### Includes that cannot be loaded <span className="theme-doc-version-badge badge badge--secondary configarr-badge">1.44.0</span> {#missing-includes}
+### Includes that cannot be loaded <span className="theme-doc-version-badge badge badge--secondary configarr-badge">1.44.1</span> {#missing-includes}
 
 An include can be missing for a run: a URL is not reachable or returns no valid template, or no TRaSH-Guides, Recyclarr or local template has that name. Everything this template defines would then look unmanaged.
 
