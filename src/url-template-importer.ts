@@ -3,7 +3,6 @@ import yaml from "yaml";
 import { logger } from "./logger";
 import { normalizeTemplateCustomFormats } from "./templateCustomFormats";
 import type { MappedTemplates } from "./types/common.types";
-import { InputConfigArrInstanceSchema } from "./types/config.types";
 import { type TrashQP, TrashQPSchema, type TrashQualityDefinition, TrashQualityDefinitionSchema } from "./types/trashguide.types";
 import { isRecord } from "./validation";
 
@@ -16,8 +15,30 @@ export const isUrl = (str: string): boolean => {
   }
 };
 
-/** Every setting a template can bring. The omitted ones only make sense on an instance. */
-const TEMPLATE_SETTINGS = InputConfigArrInstanceSchema.omit({ base_url: true, api_key: true, enabled: true }).shape;
+/** The settings `includeRecyclarrTemplate` merges. It ignores every other key, so those do not make content a template. */
+export const TEMPLATE_SETTINGS: ReadonlySet<string> = new Set([
+  "custom_format_groups",
+  "custom_formats",
+  "customFormatDefinitions",
+  "delay_profiles",
+  "delete_unmanaged_metadata_profiles",
+  "delete_unmanaged_tags",
+  "download_clients",
+  "indexer_config",
+  "indexer_settings",
+  "media_management",
+  "media_naming",
+  "media_naming_api",
+  "media_type",
+  "metadata",
+  "metadata_profiles",
+  "notifications",
+  "quality_definition",
+  "quality_profiles",
+  "release_profiles",
+  "root_folders",
+  "tags",
+] satisfies (keyof MappedTemplates)[]);
 
 const loadTrashTemplateFromUrl = async (url: string): Promise<TrashQP | TrashQualityDefinition | null> => {
   try {
@@ -72,7 +93,7 @@ const loadRecyclarrTemplateFromUrl = async (url: string): Promise<MappedTemplate
       return null;
     }
     // A JSON error body, or a TRaSH-Guides template without `source: TRASH`, would merge as an empty template.
-    if (!Object.keys(parsed).some((key) => Object.hasOwn(TEMPLATE_SETTINGS, key))) {
+    if (!Object.keys(parsed).some((key) => TEMPLATE_SETTINGS.has(key))) {
       logger.warn(
         `Template content from URL '${url}' has no known template settings. TRaSH-Guides templates need 'source: TRASH'. Ignoring.`,
       );
