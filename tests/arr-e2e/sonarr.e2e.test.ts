@@ -1569,6 +1569,63 @@ describe("sonarr (live)", () => {
     expect(await pathsOf()).not.toContain(E2E_ROOT_B);
   });
 
+  test("renamed includes are independent and clones keep their own settings", async () => {
+    const keepCfs = new Set(nonE2eNames(await client.getCustomFormats()));
+    const config = mediaConfig(
+      "SONARR",
+      {
+        include: [
+          ...["e2e-main", "e2e-kids"].flatMap((rename) => [
+            { template: "sonarr-v4-quality-profile-web-1080p", rename },
+            { template: "sonarr-v4-custom-formats-web-1080p", rename },
+          ]),
+          { template: "72dae194fc92bf828f32cde7744e51a1", source: "TRASH", rename: "e2e-trash" }, // WEB-1080p
+        ],
+        cloneQualityProfiles: [{ from: "e2e-main", to: "e2e-clone" }],
+        // The clone stands before its source on purpose: its settings must win regardless of the order.
+        quality_profiles: [
+          { name: "e2e-clone", min_format_score: 7 },
+          { name: "e2e-main", min_format_score: 3 },
+        ],
+        custom_formats: [
+          { trash_ids: ["e2e-rt"], assign_scores_to: [{ name: "e2e-clone", score: 50 }] },
+          { trash_ids: ["e2e-rt"], assign_scores_to: [{ name: "e2e-main", score: 10 }] },
+        ],
+      },
+      { customFormatDefinitions: [e2eCustomFormatDefinition()] },
+    );
+
+    const created = await syncConfig(config);
+    assertPipelineSucceeded(created.result, ["SONARR"]);
+    assertNoErrorLogs(created.result);
+
+    const profiles = await client.getQualityProfiles();
+    const summary = (name: string) => {
+      const profile = findNamed(profiles, name);
+      const scores = new Map(profile?.formatItems?.map((item) => [item.name, item.score]));
+      const templateScores = [...scores].filter(([format, score]) => format !== "e2e-rt" && score !== 0);
+      return { min: profile?.minFormatScore, own: scores.get("e2e-rt"), templateScores: templateScores.length };
+    };
+    const { templateScores } = summary("e2e-main");
+    expect(templateScores).toBeGreaterThan(0);
+    expect(summary("e2e-main")).toEqual({ min: 3, own: 10, templateScores });
+    expect(summary("e2e-kids")).toEqual({ min: 0, own: 0, templateScores });
+    expect(summary("e2e-clone")).toEqual({ min: 7, own: 50, templateScores });
+    expect(summary("e2e-trash").own).toBe(0);
+    expect(summary("e2e-trash").templateScores).toBeGreaterThan(0);
+
+    const second = await syncConfig(config, created.workspace);
+    assertPipelineSucceeded(second.result, ["SONARR"]);
+    assertDiffUpToDate(second.result, ["SONARR"]);
+
+    for (const name of ["e2e-main", "e2e-kids", "e2e-clone", "e2e-trash"]) {
+      await client.deleteQualityProfile(String(findNamed(profiles, name)?.id));
+    }
+    for (const cf of await client.getCustomFormats()) {
+      if (cf.id != null && cf.name && !keepCfs.has(cf.name)) await client.deleteCustomFormat(String(cf.id));
+    }
+  });
+
   test("recyclarr WEB-1080p template include", async () => {
     const keepCfs = new Set(nonE2eNames(await client.getCustomFormats()));
     const keepQps = new Set(nonE2eNames(await client.getQualityProfiles()));

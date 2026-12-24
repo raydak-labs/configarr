@@ -46,6 +46,9 @@ export const InputConfigIncludeItemSchema = z.object({
   // @experimental @since v1.28.0 - TRaSH quality-profile include only: explicit deny-list
   // of CF trash IDs from matched default groups (wins over include).
   trash_cfgroup_exclude_cfs: z.array(z.object({ id: z.string() })).optional(),
+  // @experimental @since v1.44.0 - New name for the quality profile of this template, including its scores.
+  // The template must refer to exactly one quality profile.
+  rename: z.string().min(1).optional(),
 });
 export type InputConfigIncludeItem = z.infer<typeof InputConfigIncludeItemSchema>;
 

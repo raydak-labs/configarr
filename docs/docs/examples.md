@@ -297,6 +297,7 @@ sonarr:
 
 ### Using templates from TRaSH-Guides/Recyclarr but different names
 
+- renaming a template while including it, also several times under different names. See [Rename on include](./configuration/config-file.md#include-rename)
 - renaming quality profiles. How to implement see here: [Renaming Feature](./configuration/config-file.md#quality-profile-rename)
 - cloning quality profiles. How to implement see here: [Cloning Feature](./configuration/config-file.md#quality-profile-clone)
 - duplicate templates:

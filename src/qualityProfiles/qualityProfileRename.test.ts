@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { logger } from "../logger";
 import type { ConfigQualityProfile } from "../types/config.types";
-import { applyQualityProfileRenames } from "./qualityProfileRename";
+import { applyQualityProfileRenames, renameTemplateProfile } from "./qualityProfileRename";
 
 const profile = (name: string): ConfigQualityProfile => ({
   name,
@@ -69,5 +69,45 @@ describe("applyQualityProfileRenames", () => {
 
     expect(applyQualityProfileRenames(config, [{ from: "missing", to: "b" }])).toEqual(config);
     expect(logger.warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("profile 'missing' not found"));
+  });
+});
+
+describe("renameTemplateProfile", () => {
+  test("renames every reference to the profile without changing the template", () => {
+    const template = {
+      quality_profiles: [profile("a")],
+      custom_formats: [{ trash_ids: ["x"], assign_scores_to: [{ name: "a", score: 1 }], quality_profiles: [{ name: "a", score: 1 }] }],
+      custom_format_groups: [{ trash_guide: [{ id: "g" }], assign_scores_to: [{ name: "a" }] }],
+      root_folders: [
+        "/plain",
+        { path: "/a", name: "a", metadata_profile: "a", quality_profile: "a", ebook_quality_profile: "a", audiobook_quality_profile: "z" },
+      ],
+      tags: ["a"],
+    };
+    const before = structuredClone(template);
+
+    expect(renameTemplateProfile(template, "b", "template")).toEqual({
+      quality_profiles: [{ ...profile("a"), name: "b" }],
+      custom_formats: [{ trash_ids: ["x"], assign_scores_to: [{ name: "b", score: 1 }], quality_profiles: [{ name: "b", score: 1 }] }],
+      custom_format_groups: [{ trash_guide: [{ id: "g" }], assign_scores_to: [{ name: "b" }] }],
+      root_folders: [
+        "/plain",
+        { path: "/a", name: "a", metadata_profile: "a", quality_profile: "b", ebook_quality_profile: "b", audiobook_quality_profile: "z" },
+      ],
+      tags: ["a"],
+    });
+    expect(template).toEqual(before);
+  });
+
+  test.each(["", " ", 1080])("rejects %j as a name", (name) => {
+    expect(() => renameTemplateProfile({ quality_profiles: [profile("a")] }, name as string, "t")).toThrow("must be a non-empty text");
+  });
+
+  test("rejects templates that do not refer to exactly one profile", () => {
+    const scoresOther = { quality_profiles: [profile("a")], custom_formats: [{ trash_ids: ["x"], assign_scores_to: [{ name: "c" }] }] };
+
+    expect(() => renameTemplateProfile({ quality_profiles: [profile("a"), profile("c")] }, "b", "t")).toThrow("found 'a', 'c'");
+    expect(() => renameTemplateProfile(scoresOther, "b", "t")).toThrow("found 'a', 'c'");
+    expect(() => renameTemplateProfile({ quality_definition: { type: "series" } }, "b", "t")).toThrow("found none");
   });
 });
