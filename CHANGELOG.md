@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.44.2](https://github.com/raydak-labs/configarr/compare/v1.44.1...v1.44.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **nix:** build with a fixed pnpm major to stop hash mismatches ([#692](https://github.com/raydak-labs/configarr/issues/692)) (@BlackDark) ([a1a3e0e](https://github.com/raydak-labs/configarr/commit/a1a3e0eb72acd0144440c17575e338bfeb152bc1)), refs [#691](https://github.com/raydak-labs/configarr/issues/691)
+
 ## [1.44.1](https://github.com/raydak-labs/configarr/compare/v1.44.0...v1.44.1) (2026-12-24)
 
 
