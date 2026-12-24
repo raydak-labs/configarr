@@ -2,6 +2,7 @@ import type { Mocked } from "vitest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ServerCache } from "../cache";
 import type { RootFoldersClient } from "../clients/capabilities";
+import type { InputConfigRootFolder } from "../types/config.types";
 import type { RootFolderServerResource } from "./rootFolder.types";
 import { PathRootFolderSync } from "./rootFolderBase";
 
@@ -163,6 +164,16 @@ describe("PathRootFolderSync", () => {
         updated: 0,
         diffEntries: [{ resourceType: "RootFolder", name: "/added", action: "create" }],
       });
+    });
+
+    it.each([[{ name: "no path" }], [""], [null]])("rejects an entry without a path before deleting anything: %j", async (entry) => {
+      mockApi.getRootfolders.mockResolvedValue([{ id: 8, path: "/gone" }]);
+      // Lenient validation passes such entries through.
+      const folders = [entry] as unknown as InputConfigRootFolder[];
+
+      await expect(new PathRootFolderSync(mockApi).syncRootFolders(folders, serverCache)).rejects.toThrow("'path'");
+
+      expect(mockApi.deleteRootFolder).not.toHaveBeenCalled();
     });
 
     it("reports the diff but writes nothing on a dry run", async () => {

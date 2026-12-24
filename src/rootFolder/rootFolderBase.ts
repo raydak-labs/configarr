@@ -85,6 +85,11 @@ export abstract class BaseRootFolderSync<TConfig extends InputConfigRootFolder =
     serverCache: ServerCache,
     { skipDeletions = false }: DeletionOptions = {},
   ): Promise<RootFolderSyncResult> {
+    // Adding such an entry fails, but only after the folder it was meant to describe has been deleted.
+    if (rootFolders.some((folder) => !(typeof folder === "string" ? folder : folder?.path))) {
+      throw new ConfigValidationError("Every entry of 'root_folders' needs a 'path'.");
+    }
+
     const fullDiff = await this.calculateDiff(rootFolders, serverCache);
 
     if (!fullDiff) {

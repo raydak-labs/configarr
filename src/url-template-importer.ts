@@ -16,6 +16,9 @@ export const isUrl = (str: string): boolean => {
   }
 };
 
+/** Every setting a template can bring. The omitted ones only make sense on an instance. */
+const TEMPLATE_SETTINGS = InputConfigArrInstanceSchema.omit({ base_url: true, api_key: true, enabled: true }).shape;
+
 const loadTrashTemplateFromUrl = async (url: string): Promise<TrashQP | TrashQualityDefinition | null> => {
   try {
     logger.debug(`Loading TRASH template from URL: ${url}`);
@@ -69,7 +72,7 @@ const loadRecyclarrTemplateFromUrl = async (url: string): Promise<MappedTemplate
       return null;
     }
     // A JSON error body, or a TRaSH-Guides template without `source: TRASH`, would merge as an empty template.
-    if (!Object.keys(parsed).some((key) => Object.hasOwn(InputConfigArrInstanceSchema.shape, key))) {
+    if (!Object.keys(parsed).some((key) => Object.hasOwn(TEMPLATE_SETTINGS, key))) {
       logger.warn(
         `Template content from URL '${url}' has no known template settings. TRaSH-Guides templates need 'source: TRASH'. Ignoring.`,
       );
