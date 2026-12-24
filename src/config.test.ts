@@ -2426,6 +2426,100 @@ describe("custom_formats ordering", () => {
     });
   });
 
+  describe("cloneQualityProfiles", () => {
+    type CloneInstance = Pick<InputConfigArrInstance, "cloneQualityProfiles" | "custom_formats" | "quality_profiles">;
+
+    const source = { ...dummyProfile, name: "source", min_format_score: 1 };
+    const assign = (name: string, score?: number) => ({ trash_ids: ["test-cf"], assign_scores_to: [{ name, score }] });
+
+    const merge = async (instance: CloneInstance, template?: MappedTemplates) => {
+      vi.spyOn(trashGuide, "loadTrashCustomFormatGroups").mockReturnValue(Promise.resolve(new Map()));
+      vi.spyOn(reclarrImporter, "loadRecyclarrTemplates").mockReturnValue(new Map());
+      vi.spyOn(localImporter, "loadLocalRecyclarrTemplate").mockReturnValue(new Map(template ? [["template", template]] : []));
+      vi.spyOn(trashGuide, "loadQPFromTrash").mockReturnValue(Promise.resolve(new Map()));
+
+      const { config } = await mergeConfigsAndTemplates(
+        {},
+        { ...instance, include: template ? [{ template: "template" }] : [], api_key: "test", base_url: "http://sonarr:8989" },
+        "SONARR",
+      );
+      const scores = config.custom_formats.find((cf) => cf.trash_ids?.includes("test-cf"))?.assign_scores_to ?? [];
+      return {
+        profile: (name: string) => config.quality_profiles.find((profile) => profile.name === name),
+        score: (name: string) => scores.find((assignment) => assignment.name === name)?.score,
+      };
+    };
+
+    test.each([
+      { order: "after", reverse: false },
+      { order: "before", reverse: true },
+    ])("keeps the clone's own settings when they stand $order those of the source", async ({ reverse }) => {
+      const quality_profiles = [
+        { name: "source", min_format_score: 3 },
+        { name: "clone", min_format_score: 200 },
+      ];
+      const custom_formats = [assign("source", 80), assign("clone", -500)];
+
+      const merged = await merge(
+        {
+          cloneQualityProfiles: [{ from: "source", to: "clone" }],
+          quality_profiles: reverse ? quality_profiles.toReversed() : quality_profiles,
+          custom_formats: reverse ? custom_formats.toReversed() : custom_formats,
+        },
+        { quality_profiles: [source], custom_formats: [assign("source", 100)] },
+      );
+
+      expect(merged.profile("source")?.min_format_score).toBe(3);
+      expect(merged.profile("clone")?.min_format_score).toBe(200);
+      expect(merged.profile("clone")?.qualities).toEqual(source.qualities);
+      expect(merged.score("source")).toBe(80);
+      expect(merged.score("clone")).toBe(-500);
+    });
+
+    test("follows instance settings of the source and allows opting out with score 0", async () => {
+      const clone = { cloneQualityProfiles: [{ from: "source", to: "clone" }], quality_profiles: [source] };
+
+      const inherited = await merge({ ...clone, custom_formats: [assign("source", 25)] });
+      expect(inherited.score("clone")).toBe(25);
+
+      const optedOut = await merge({ ...clone, custom_formats: [assign("clone", 0), assign("source", 25)] });
+      expect(optedOut.score("clone")).toBe(0);
+      expect(optedOut.score("source")).toBe(25);
+    });
+
+    test.each([
+      { order: "listed", reverse: false },
+      { order: "reversed", reverse: true },
+    ])("clones a clone in $order order", async ({ reverse }) => {
+      const clones = [
+        { from: "source", to: "clone" },
+        { from: "clone", to: "clone-of-clone" },
+      ];
+      const merged = await merge({
+        cloneQualityProfiles: reverse ? clones.toReversed() : clones,
+        quality_profiles: [{ name: "clone", min_format_score: 7 }, source],
+        custom_formats: [assign("clone", -500), assign("source", 10)],
+      });
+
+      expect(merged.profile("clone-of-clone")).toMatchObject({ min_format_score: 7, qualities: source.qualities });
+      expect(merged.score("clone-of-clone")).toBe(-500);
+      expect(merged.score("source")).toBe(10);
+    });
+
+    test("does not reset scores of a clone when the source disables it", async () => {
+      const merged = await merge({
+        cloneQualityProfiles: [{ from: "source", to: "clone" }],
+        quality_profiles: [
+          { name: "clone", min_format_score: 2 },
+          { name: "clone", language: "Any" },
+          { ...source, reset_unmatched_scores: { enabled: false } },
+        ],
+      });
+
+      expect(merged.profile("clone")).toMatchObject({ min_format_score: 2, language: "Any", reset_unmatched_scores: { enabled: false } });
+    });
+  });
+
   describe("CONFIGARR_ENABLE_MERGE (YAML merge keys)", () => {
     const configLocation = "/config/config.yml";
 

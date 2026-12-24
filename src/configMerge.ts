@@ -12,6 +12,7 @@ import { mergeNotifications } from "./notifications/mergeNotifications";
 import { resolveQualityName } from "./qualityDefinitions/qualityDefinition";
 import type { QualityDefinitionShared } from "./qualityDefinitions/qualityDefinition.types";
 import { filterInvalidQualityProfiles } from "./qualityProfiles/qualityProfileBase";
+import { applyQualityProfileClones } from "./qualityProfiles/qualityProfileClone";
 import { loadRecyclarrTemplates } from "./recyclarr-importer";
 import {
   loadAllQDsFromTrash,
@@ -34,7 +35,6 @@ import {
   type MergedConfigInstance,
 } from "./types/config.types";
 import type { TrashCFGroupMapping, TrashQP, TrashQualityDefinition } from "./types/trashguide.types";
-import { cloneWithJSON } from "./util";
 import { ConfigValidationError } from "./validation";
 
 type MergedScoreInfo = {
@@ -448,60 +448,10 @@ export const mergeConfigsAndTemplates = async (
   }
 
   if (instanceConfig.cloneQualityProfiles && instanceConfig.cloneQualityProfiles.length > 0) {
-    const cloneOrder: string[] = [];
+    const cloneOrder = instanceConfig.cloneQualityProfiles.map(({ from, to }) => `'${from}' -> '${to}'`);
+    logger.debug(`Will clone quality profiles in this order: ${cloneOrder}`);
 
-    const clonedReorderedProfiles: ConfigQualityProfile[] = [];
-    const inheritedAssignments = new Set<object>();
-
-    instanceConfig.cloneQualityProfiles.forEach((e) => {
-      const cloneSource = e.from;
-      const cloneTarget = e.to;
-
-      cloneOrder.push(`'${cloneSource}' -> '${cloneTarget}'`);
-
-      let cloneQPReferences = 0;
-      let cloneCFAssignments = 0;
-
-      mergedTemplates.quality_profiles.forEach((p) => {
-        clonedReorderedProfiles.push(p);
-
-        if (p.name === cloneSource) {
-          const clonedQP = cloneWithJSON(p);
-          clonedQP.name = cloneTarget;
-          clonedReorderedProfiles.push(clonedQP);
-          cloneQPReferences++;
-        }
-      });
-
-      mergedTemplates.custom_formats.forEach((p) => {
-        const assignments = p.assign_scores_to ?? [];
-        const inherited = assignments
-          .filter((assignment) => assignment.name === cloneSource)
-          .map((assignment) => ({ ...assignment, name: cloneTarget }));
-
-        if (inherited.length > 0) {
-          // Later assignments win, so inherited scores go before the clone's own and after those of earlier clone entries.
-          const firstOwn = assignments.findIndex((assignment) => assignment.name === cloneTarget && !inheritedAssignments.has(assignment));
-          p.assign_scores_to = assignments.toSpliced(firstOwn === -1 ? assignments.length : firstOwn, 0, ...inherited);
-          inherited.forEach((assignment) => {
-            inheritedAssignments.add(assignment);
-          });
-          cloneCFAssignments += inherited.length;
-        }
-      });
-
-      if (cloneQPReferences + cloneCFAssignments > 0) {
-        logger.debug(
-          `Cloning profile: source '${cloneSource}' - target '${cloneTarget}'. Found QP references ${cloneQPReferences}, CF references ${cloneCFAssignments}`,
-        );
-      }
-    });
-
-    mergedTemplates.quality_profiles = clonedReorderedProfiles;
-
-    if (cloneOrder.length > 0) {
-      logger.debug(`Will clone quality profiles in this order: ${cloneOrder}`);
-    }
+    Object.assign(mergedTemplates, applyQualityProfileClones(mergedTemplates, instanceConfig.cloneQualityProfiles));
   }
 
   const resolveProfileQualityIdentity = createQualityIdentityResolver(options.qualityDefinitions);
