@@ -125,10 +125,16 @@ Configarr can be run as a systemd service on NixOS using the included NixOS modu
 :::note Requires `pnpm_12` in nixpkgs
 The module builds Configarr with the nixpkgs of your system, so that nixpkgs must provide `pnpm_12`. Updating only the `configarr` input does not change it. If the build reports that `pnpm_12` is missing, update your nixpkgs.
 
-If you cannot update it, use the package built with the nixpkgs that Configarr locks. This does not work if you set `inputs.configarr.inputs.nixpkgs.follows`.
+If you cannot update it, use the package built with the nixpkgs that Configarr locks. If you set `inputs.configarr.inputs.nixpkgs.follows`, the nixpkgs it points to must provide `pnpm_12`.
 
 ```nix
-services.configarr.package = inputs.configarr.packages.${pkgs.stdenv.hostPlatform.system}.default;
+{
+  inputs,
+  pkgs,
+  ...
+}: {
+  services.configarr.package = inputs.configarr.packages.${pkgs.stdenv.hostPlatform.system}.default;
+}
 ```
 
 :::
