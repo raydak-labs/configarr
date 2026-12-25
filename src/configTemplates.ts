@@ -424,7 +424,7 @@ export const includeTemplateOrderDefault = async (
           }
 
           if (recyclarrFound === true && localFound === true) {
-            logger.warn(`Found matching 'RECYCLARR' and 'LOCAL' template for '${current.template}. Using 'LOCAL'.`);
+            logger.warn(`Found matching 'RECYCLARR' and 'LOCAL' template for '${current.template}'. Using 'LOCAL'.`);
             previous.local.push(current);
           } else if (recyclarrFound === true) {
             previous.recyclarr.push(current);

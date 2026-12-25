@@ -74,7 +74,8 @@ export const manageCf = async <CF extends CustomFormatRef>(
 
       try {
         if (getEnvs().DRY_RUN) {
-          logger.info(`Would create CF: ${requestConfig.name}`);
+          logger.info(`DryRun: Would create CF: ${requestConfig.name}`);
+          createCFs.push(requestConfig);
         } else {
           const createResult = await client.createCustomFormat(requestConfig);
           logger.info(`Created CF ${requestConfig.name}`);
@@ -101,7 +102,7 @@ export const manageCf = async <CF extends CustomFormatRef>(
     );
   }
   logger.info(
-    `Created CFs: ${createCFs.length}, Updated CFs: ${updatedCFs.length}, Untouched CFs: ${validCFs.length}, Error CFs: ${errorCFs.length}`,
+    `${getEnvs().DRY_RUN ? "DryRun: " : ""}Created CFs: ${createCFs.length}, Updated CFs: ${updatedCFs.length}, Untouched CFs: ${validCFs.length}, Error CFs: ${errorCFs.length}`,
   );
 
   return { createCFs, updatedCFs, validCFs, errorCFs, diffEntries };

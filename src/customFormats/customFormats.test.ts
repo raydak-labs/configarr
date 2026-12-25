@@ -325,6 +325,21 @@ describe("CustomFormats", () => {
       expect(out.diffEntries).toEqual([{ resourceType: "CustomFormat", name: "NewCF", action: "create" }]);
     });
 
+    it("counts a new CF as created on a dry run without creating it", async () => {
+      vi.spyOn(env, "getEnvs").mockReturnValue({ DRY_RUN: true } as ReturnType<typeof env.getEnvs>);
+      const carrConfig: ConfigarrCF = { configarr_id: "id-new", name: "NewCF", specifications: [] };
+      const cfProcessing: CFProcessing = {
+        carrIdMapping: new Map([["id-new", { carrConfig, requestConfig: util.mapImportCfToRequestCf(carrConfig) }]]),
+        cfNameToCarrConfig: new Map([["NewCF", carrConfig]]),
+      };
+      const mockClient = { createCustomFormat: vi.fn(), updateCustomFormat: vi.fn() };
+
+      const out = await manageCf(mockClient as any, cfProcessing, new Map());
+
+      expect(out.createCFs.map((cf) => cf.name)).toEqual(["NewCF"]);
+      expect(mockClient.createCustomFormat).not.toHaveBeenCalled();
+    });
+
     it("emits an update DiffEntry with fieldChanges for a changed CF", async () => {
       vi.spyOn(env, "getEnvs").mockReturnValue({ DRY_RUN: true } as ReturnType<typeof env.getEnvs>);
 

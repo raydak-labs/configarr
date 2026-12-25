@@ -61,6 +61,7 @@ vi.mock("../notifications/notifications", () => ({
 }));
 
 import { mergeConfigsAndTemplates } from "../configMerge";
+import { loadServerCustomFormats, manageCf } from "../customFormats/customFormats";
 import { syncDownloadClientConfig } from "../downloadClientConfig/downloadClientConfigSyncer";
 import { getEnvs } from "../env";
 import { syncIndexerConfig } from "../indexerConfig/indexerConfigSync";
@@ -244,6 +245,19 @@ describe("runMediaSyncToQualityProfiles", () => {
     expect(syncObjects.mm.persistMediamanagement).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { dryRun: true, loads: 1 },
+    { dryRun: false, loads: 2 },
+  ])("reads custom formats $loads time(s) when one is new and dry run is $dryRun", async ({ dryRun, loads }) => {
+    setDryRun(dryRun);
+    const cf = { name: "New" } as never;
+    vi.mocked(manageCf).mockResolvedValueOnce({ createCFs: [cf], updatedCFs: [], validCFs: [], errorCFs: [], diffEntries: [] });
+
+    await run([], syncs([]));
+
+    expect(loadServerCustomFormats).toHaveBeenCalledTimes(loads);
+  });
+
   it("passes write=false to every write boundary on a dry run", async () => {
     setDryRun(true);
     const order: Order = [];
@@ -322,9 +336,10 @@ describe("runMediaSyncToQualityProfiles", () => {
       config: config({ quality_profiles: [configQp("Managed")], delete_unmanaged_quality_profiles: { enabled: true } }),
     } as never);
 
-    await run(order, syncObjects);
+    const { collector } = await run(order, syncObjects);
 
     expect(syncObjects.qp.deleteOnServer).not.toHaveBeenCalled();
+    expect(collector.getEntries()).toContainEqual({ resourceType: "QualityProfile", name: "Unmanaged", action: "delete" });
   });
 
   it("rethrows ConfigValidationError from the TRaSH quality definition loader", async () => {
