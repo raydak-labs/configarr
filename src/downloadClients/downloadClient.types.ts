@@ -48,12 +48,6 @@ export interface ValidationResult {
   warnings: string[];
 }
 
-export interface ConnectionTestResult {
-  success: boolean;
-  message?: string;
-  error?: string;
-}
-
 export type DownloadClientDiff<T extends DownloadClientShared> = {
   create: InputConfigDownloadClient[];
   update: {

@@ -1,7 +1,5 @@
 import esbuild from "esbuild";
 
-const externalizedModules = {};
-
 // Get build-time constants from environment variables (set by Docker build args)
 const buildTime = process.env.BUILD_TIME ?? "";
 const githubRunId = process.env.GITHUB_RUN_ID ?? "";

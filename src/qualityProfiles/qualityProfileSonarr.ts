@@ -39,7 +39,6 @@ export class QualityProfileSonarrSync extends BaseQualityProfileSync<QualityProf
     }
 
     const definitions = await this.sonarrClient.getQualityDefinitions();
-    const availableQualityNames = new Set(definitions.flatMap((definition) => definition.quality?.name ?? []));
     for (const profile of configuredProfiles) {
       const seen = new Set<string>();
 
@@ -157,7 +156,7 @@ export class QualityProfileSonarrSync extends BaseQualityProfileSync<QualityProf
         continue;
       } else {
         const currentSizes = new Map((serverProfile?.items ?? []).map((item) => [item.quality, item]));
-        for (const [qualityName, size] of configuredByQuality) {
+        for (const qualityName of configuredByQuality.keys()) {
           if (!currentSizes.has(qualityName)) {
             throw new ConfigValidationError(`QualityProfile '${profileName}': quality '${qualityName}' is not present in the profile.`);
           }

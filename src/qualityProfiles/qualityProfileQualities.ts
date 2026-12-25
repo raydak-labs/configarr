@@ -1,6 +1,6 @@
 import { logger } from "../logger";
 import type { QualityDefinitionShared } from "../qualityDefinitions/qualityDefinition.types";
-import type { ConfigQualityProfile, ConfigQualityProfileItem } from "../types/config.types";
+import type { ConfigQualityProfile } from "../types/config.types";
 import { cloneWithJSON, zip } from "../util";
 import { ConfigValidationError } from "../validation";
 import type { QualityItem } from "./qualityProfile.types";
@@ -305,21 +305,6 @@ export const isOrderOfQualitiesEqual = (arr1: QualityItem[], arr2: QualityItem[]
     }
 
     if (items1.length > 0 && !isOrderOfQualitiesEqual(items1, items2)) {
-      return false;
-    }
-  }
-
-  return true;
-};
-
-/** @deprecated Compares top-level config quality names only. */
-export const isOrderOfConfigQualitiesEqual = (obj1: ConfigQualityProfileItem[], obj2: ConfigQualityProfileItem[]) => {
-  if (obj1.length !== obj2.length) {
-    return false;
-  }
-
-  for (const [element1, element2] of zip(obj1, obj2)) {
-    if (element1.name !== element2.name) {
       return false;
     }
   }
