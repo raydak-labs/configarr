@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { logger } from "../../logger";
 import { DiffCollector } from "../diffCollector";
-import { DiffEntry, type InstanceDiffReport } from "../diffReport.types";
+import type { InstanceDiffReport } from "../diffReport.types";
 import { ConsoleDiffFormatter } from "./consoleFormatter";
 
 describe("ConsoleDiffFormatter", () => {

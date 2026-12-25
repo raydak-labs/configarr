@@ -129,10 +129,6 @@ describe("QualityProfileRadarrSync", () => {
     expect(diff.noChanges.length).toBe(1);
   });
 
-  test("calculateQualityProfilesDiff - should not diff if minUpgradeFormatScore is not configured", async () => {
-    // TODO
-  });
-
   test("calculateQualityProfilesDiff - should diff for languageChange (radarr)", async () => {
     const cfMap: CFProcessing = { carrIdMapping: new Map(), cfNameToCarrConfig: new Map() };
 

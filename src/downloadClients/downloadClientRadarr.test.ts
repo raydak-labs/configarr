@@ -247,14 +247,6 @@ describe("RadarrDownloadClientSync – deletion logic", () => {
       },
     ];
 
-    // Convert to new structure
-    const newConfig = {
-      download_clients: {
-        data: configClients,
-        update_password: false,
-      },
-    };
-
     const deleteConfig = { enabled: true, ignore: [] };
 
     const result = getTestSync().filterUnmanagedClients(serverClients, configClients, deleteConfig);

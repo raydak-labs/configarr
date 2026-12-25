@@ -65,7 +65,7 @@ import { syncDownloadClientConfig } from "../downloadClientConfig/downloadClient
 import { getEnvs } from "../env";
 import { syncIndexerConfig } from "../indexerConfig/indexerConfigSync";
 import { logger } from "../logger";
-import { syncNotifications, validateNotifications } from "../notifications/notifications";
+import { syncNotifications } from "../notifications/notifications";
 import { syncRemotePaths } from "../remotePaths/remotePathSyncer";
 import { syncUiConfig } from "../uiConfigs/uiConfigSyncer";
 

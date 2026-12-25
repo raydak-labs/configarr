@@ -7,7 +7,6 @@ import { ChaptarrRootFolderSync } from "../rootFolder/rootFolderChaptarr";
 import type { InputConfigArrInstance } from "../types/config.types";
 import { ChaptarrSyncer } from "./chaptarrSyncer";
 
-const client = {};
 const { runMedia, completeMedia } = vi.hoisted(() => ({
   runMedia: vi.fn(),
   completeMedia: vi.fn(async () => ({ arrType: "CHAPTARR", instanceName: "e2e", entries: [] })),

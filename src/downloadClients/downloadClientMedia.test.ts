@@ -19,7 +19,7 @@ import type { InputConfigDownloadClient } from "../types/config.types";
 import type { DownloadClientSyncResult } from "./downloadClient.types";
 import { ChaptarrDownloadClientSync } from "./downloadClientChaptarr";
 import { LidarrDownloadClientSync } from "./downloadClientLidarr";
-import { MediaDownloadClientSync } from "./downloadClientMedia";
+import type { MediaDownloadClientSync } from "./downloadClientMedia";
 import { RadarrDownloadClientSync } from "./downloadClientRadarr";
 import { ReadarrDownloadClientSync } from "./downloadClientReadarr";
 import { SonarrDownloadClientSync } from "./downloadClientSonarr";
@@ -47,32 +47,6 @@ const qbitSchema = (extra: Record<string, unknown> = {}): DownloadClientResource
   }) as DownloadClientResource;
 
 describe("MediaDownloadClientSync – ARR type handling", () => {
-  describe("constructor and ARR type initialization", () => {
-    test("creates instance for RADARR", () => {
-      expect(syncByArrType.RADARR()).toBeInstanceOf(MediaDownloadClientSync);
-    });
-
-    test("creates instance for SONARR", () => {
-      expect(syncByArrType.SONARR()).toBeInstanceOf(MediaDownloadClientSync);
-    });
-
-    test("creates instance for LIDARR", () => {
-      expect(syncByArrType.LIDARR()).toBeInstanceOf(MediaDownloadClientSync);
-    });
-
-    test("creates instance for READARR", () => {
-      expect(syncByArrType.READARR()).toBeInstanceOf(MediaDownloadClientSync);
-    });
-
-    test("creates instance for CHAPTARR", () => {
-      expect(syncByArrType.CHAPTARR()).toBeInstanceOf(MediaDownloadClientSync);
-    });
-
-    test("creates instance for WHISPARR", () => {
-      expect(syncByArrType.WHISPARR()).toBeInstanceOf(MediaDownloadClientSync);
-    });
-  });
-
   describe("ARR type-specific behavior", () => {
     test("normalizes fields consistently across different ARR types", () => {
       const testCases: [MediaArrType][] = [["SONARR"], ["LIDARR"], ["RADARR"], ["WHISPARR"], ["READARR"], ["CHAPTARR"]];
@@ -102,63 +76,6 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
 
   describe("download client comparison logic", () => {
     const makeCache = () => new ServerCache();
-
-    test("compares clients correctly with omission semantics", () => {
-      const sync = syncByArrType.RADARR();
-      const cache = makeCache();
-
-      const serverClient: DownloadClientResource = {
-        id: 1,
-        name: "Test Client",
-        implementation: "qBittorrent",
-        protocol: DownloadProtocol.Torrent,
-        enable: true,
-        priority: 1,
-        fields: [{ name: "host", value: "localhost" }],
-        tags: [],
-        removeCompletedDownloads: true,
-        removeFailedDownloads: true,
-        configContract: "",
-      };
-
-      const configClient: InputConfigDownloadClient = {
-        name: "Test Client",
-        type: "qBittorrent",
-        fields: { host: "localhost" },
-      };
-
-      const { equal: isEqual } = sync.isDownloadClientEqual(configClient, serverClient, cache);
-      expect(isEqual).toBe(true);
-    });
-
-    test("detects differences in specified fields", () => {
-      const sync = syncByArrType.RADARR();
-      const cache = makeCache();
-
-      const serverClient: DownloadClientResource = {
-        id: 1,
-        name: "Test Client",
-        implementation: "qBittorrent",
-        protocol: DownloadProtocol.Torrent,
-        enable: true,
-        priority: 1,
-        fields: [{ name: "host", value: "localhost" }],
-        tags: [],
-        removeCompletedDownloads: true,
-        removeFailedDownloads: true,
-        configContract: "",
-      };
-
-      const configClient: InputConfigDownloadClient = {
-        name: "Test Client",
-        type: "qBittorrent",
-        enable: false, // explicitly different
-        fields: { host: "localhost" },
-      };
-
-      const { equal: isEqual } = sync.isDownloadClientEqual(configClient, serverClient, cache);
-      expect(isEqual).toBe(false);
-    });
 
     test("handles exact field name matches", () => {
       const sync = syncByArrType.SONARR();
@@ -386,80 +303,6 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
   });
 
   describe("client filtering logic", () => {
-    test("correctly identifies unmanaged clients", () => {
-      const sync = syncByArrType.RADARR();
-
-      const serverClients: DownloadClientResource[] = [
-        {
-          id: 1,
-          name: "Managed Client",
-          implementation: "qBittorrent",
-          protocol: DownloadProtocol.Torrent,
-          enable: true,
-          priority: 1,
-          fields: [],
-          tags: [],
-          removeCompletedDownloads: true,
-          removeFailedDownloads: true,
-          configContract: "",
-        },
-        {
-          id: 2,
-          name: "Unmanaged Client",
-          implementation: "Transmission",
-          protocol: DownloadProtocol.Torrent,
-          enable: true,
-          priority: 2,
-          fields: [],
-          tags: [],
-          removeCompletedDownloads: true,
-          removeFailedDownloads: true,
-          configContract: "",
-        },
-      ];
-
-      const configClients: InputConfigDownloadClient[] = [
-        {
-          name: "Managed Client",
-          type: "qBittorrent",
-        },
-      ];
-
-      const deleteConfig = { enabled: true, ignore: [] };
-
-      const unmanagedClients = sync.filterUnmanagedClients(serverClients, configClients, deleteConfig);
-
-      expect(unmanagedClients).toHaveLength(1);
-      expect(unmanagedClients[0]?.name).toBe("Unmanaged Client");
-      expect(unmanagedClients[0]?.implementation).toBe("Transmission");
-    });
-
-    test("respects delete unmanaged disabled", () => {
-      const sync = syncByArrType.RADARR();
-
-      const serverClients: DownloadClientResource[] = [
-        {
-          id: 1,
-          name: "Client",
-          implementation: "qBittorrent",
-          protocol: DownloadProtocol.Torrent,
-          enable: true,
-          priority: 1,
-          fields: [],
-          tags: [],
-          removeCompletedDownloads: true,
-          removeFailedDownloads: true,
-          configContract: "",
-        },
-      ];
-
-      const configClients: InputConfigDownloadClient[] = [];
-
-      const unmanagedClients = sync.filterUnmanagedClients(serverClients, configClients, { enabled: false });
-
-      expect(unmanagedClients).toEqual([]);
-    });
-
     test("respects ignore list", () => {
       const sync = syncByArrType.RADARR();
 

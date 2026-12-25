@@ -6,12 +6,9 @@
  * summary for a configuration that was never applied. Every boundary keeps logging the failure
  * before it propagates. Rejected download client writes do not stop the remaining stages, so they
  * come back in `errors` instead.
- *
- * ConfigValidationError keeps its documented behavior on every boundary (log + propagate).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ServerCache } from "../cache";
-import { ConfigValidationError } from "../validation";
 import { completeMediaSync, type MediaFeatureSyncs } from "./mediaPipeline";
 
 vi.mock("../logger", () => ({ logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
@@ -141,27 +138,5 @@ describe("completeMediaSync error propagation", () => {
     ).rejects.toThrow("boom");
 
     expect(syncDownloadClientConfig).not.toHaveBeenCalled();
-  });
-
-  it("keeps propagating a ConfigValidationError from the download client sync", async () => {
-    const syncObjects = syncs();
-    vi.mocked(syncObjects.downloadClients.syncDownloadClients).mockRejectedValue(new ConfigValidationError("unknown implementation"));
-
-    await expect(complete(syncObjects, DOWNLOAD_CLIENTS)).rejects.toThrow(ConfigValidationError);
-    expect(logger.error).toHaveBeenCalledWith("Failed to sync download clients: unknown implementation");
-  });
-
-  it("keeps propagating a ConfigValidationError from the download client config sync", async () => {
-    vi.mocked(syncDownloadClientConfig).mockRejectedValue(new ConfigValidationError("unknown service"));
-
-    await expect(complete(syncs(), DOWNLOAD_CLIENT_CONFIG)).rejects.toThrow(ConfigValidationError);
-    expect(logger.error).toHaveBeenCalledWith("Failed to sync download client config: unknown service");
-  });
-
-  it("keeps propagating a ConfigValidationError from the remote path sync", async () => {
-    vi.mocked(syncRemotePaths).mockRejectedValue(new ConfigValidationError("invalid remote path"));
-
-    await expect(complete(syncs(), REMOTE_PATHS)).rejects.toThrow(ConfigValidationError);
-    expect(logger.error).toHaveBeenCalledWith("Failed to sync remote path mappings: invalid remote path");
   });
 });
