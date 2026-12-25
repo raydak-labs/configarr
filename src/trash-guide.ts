@@ -6,7 +6,6 @@ import type { CFIDToConfigGroup, ConfigarrCF, CustomFormatRequest } from "./cust
 import { getEnvs } from "./env";
 import { logger } from "./logger";
 import { interpolateSize } from "./qualityDefinitions/qualityDefinition";
-import { QualityDefinitionsRadarr, QualityDefinitionsSonarr } from "./types/common.types";
 import type {
   ConfigCustomFormat,
   ConfigQualityProfile,
@@ -186,10 +185,7 @@ export const loadTrashCustomFormatGroups = async (arrType: TrashArrSupported): P
   return cfGroupMapping;
 };
 
-export const loadQualityDefinitionFromTrash = async (
-  qdType: string, // QualityDefinitionsSonarr | QualityDefinitionsRadarr,
-  arrType: TrashArrSupported,
-): Promise<TrashQualityDefinition> => {
+export const loadQualityDefinitionFromTrash = async (qdType: string, arrType: TrashArrSupported): Promise<TrashQualityDefinition> => {
   const trashPath = arrType === "RADARR" ? trashRepoPaths.radarrQualitySize : trashRepoPaths.sonarrQualitySize;
 
   if (cacheReady) {
@@ -623,60 +619,35 @@ export const transformTrashQPCFGroups = (
   const results: ConfigCustomFormat[] = [];
   const includeDefaultOptionalCfs = options.includeDefaultOptionalCfs !== false;
 
-  // Traverse each CF group and check for default=true
-  for (const [_, cfGroup] of trashCFGroupMapping) {
-    if (isTrashGroupDefaultEnabled(cfGroup)) {
-      if (useExcludeSemantics) {
-        // OLD BEHAVIOR: Check if template is excluded via exclude field
-        const isExcluded = cfGroup.quality_profiles?.exclude?.[profileName] != null;
+  for (const cfGroup of trashCFGroupMapping.values()) {
+    if (!isTrashGroupDefaultEnabled(cfGroup)) {
+      continue;
+    }
 
-        if (!isExcluded) {
-          // Include all required and default CFs from this group
-          const baseCfsToInclude = cfGroup.custom_formats.filter(
-            (cf) => cf.required || (includeDefaultOptionalCfs && isCfDefaultSelected(cf)),
-          );
-          const cfsToInclude = applyAutoGroupSelectionOverrides(cfGroup, baseCfsToInclude, options);
-
-          if (cfsToInclude.length > 0) {
-            logger.debug(
-              `Including ${cfsToInclude.length} [${cfsToInclude.map((cf) => cf.name).join(", ")}] CFs from default group '${cfGroup.name}' for TrashGuide profile '${profileName}'`,
-            );
-
-            results.push({
-              trash_ids: cfsToInclude.map((cf) => cf.trash_id),
-              assign_scores_to: [{ name: profileName }],
-            });
-          }
-        } else {
-          logger.debug(`Excluding default CF group '${cfGroup.name}' for TrashGuide profile '${profileName}' due to exclude field`);
-        }
-      } else {
-        // NEW BEHAVIOR: Check if template is included via include field
-        const isIncluded = cfGroup.quality_profiles?.include?.[profileName] != null;
-
-        if (isIncluded) {
-          // Include all required and default CFs from this group
-          const baseCfsToInclude = cfGroup.custom_formats.filter(
-            (cf) => cf.required || (includeDefaultOptionalCfs && isCfDefaultSelected(cf)),
-          );
-          const cfsToInclude = applyAutoGroupSelectionOverrides(cfGroup, baseCfsToInclude, options);
-
-          if (cfsToInclude.length > 0) {
-            logger.debug(
-              `Including ${cfsToInclude.length} [${cfsToInclude.map((cf) => cf.name).join(", ")}] CFs from default group '${cfGroup.name}' for TrashGuide profile '${profileName}'`,
-            );
-
-            results.push({
-              trash_ids: cfsToInclude.map((cf) => cf.trash_id),
-              assign_scores_to: [{ name: profileName }],
-            });
-          }
-        } else {
-          const hasIncludeList = cfGroup.quality_profiles?.include != null;
-          const reason = hasIncludeList ? "(profile not in include list)" : "(no include list defined for this group)";
-          logger.debug(`Skipping default CF group '${cfGroup.name}' for TrashGuide profile '${profileName}' ${reason}`);
-        }
+    if (useExcludeSemantics) {
+      if (cfGroup.quality_profiles?.exclude?.[profileName] != null) {
+        logger.debug(`Excluding default CF group '${cfGroup.name}' for TrashGuide profile '${profileName}' due to exclude field`);
+        continue;
       }
+    } else if (cfGroup.quality_profiles?.include?.[profileName] == null) {
+      const hasIncludeList = cfGroup.quality_profiles?.include != null;
+      const reason = hasIncludeList ? "(profile not in include list)" : "(no include list defined for this group)";
+      logger.debug(`Skipping default CF group '${cfGroup.name}' for TrashGuide profile '${profileName}' ${reason}`);
+      continue;
+    }
+
+    const baseCfsToInclude = cfGroup.custom_formats.filter((cf) => cf.required || (includeDefaultOptionalCfs && isCfDefaultSelected(cf)));
+    const cfsToInclude = applyAutoGroupSelectionOverrides(cfGroup, baseCfsToInclude, options);
+
+    if (cfsToInclude.length > 0) {
+      logger.debug(
+        `Including ${cfsToInclude.length} [${cfsToInclude.map((cf) => cf.name).join(", ")}] CFs from default group '${cfGroup.name}' for TrashGuide profile '${profileName}'`,
+      );
+
+      results.push({
+        trash_ids: cfsToInclude.map((cf) => cf.trash_id),
+        assign_scores_to: [{ name: profileName }],
+      });
     }
   }
 

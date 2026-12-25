@@ -400,12 +400,11 @@ export class PathRootFolderSync extends BaseRootFolderSync<InputConfigRootFolder
 
     // If config is empty array, all server folders should be removed
     if (rootFolders.length === 0) {
-      const notAvailableAnymore = serverData.map((folder) => (typeof folder === "string" ? folder : folder));
-      this.logger.info(`Found ${notAvailableAnymore.length} differences for root folders.`);
+      this.logger.info(`Found ${serverData.length} differences for root folders.`);
 
       return {
         missingOnServer: [],
-        notAvailableAnymore,
+        notAvailableAnymore: serverData,
         changed: [],
       };
     }

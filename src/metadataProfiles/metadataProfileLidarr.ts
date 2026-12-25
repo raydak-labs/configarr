@@ -66,8 +66,6 @@ export class LidarrMetadataProfileSync extends BaseMetadataProfileSync<MetadataP
       id: existingProfile?.id,
     };
 
-    // When creating a new profile, we need to get ALL available types from the server schema
-    // This ensures we have the complete structure with proper IDs
     let schemaTemplate: MetadataProfileResource | undefined;
     if (!existingProfile) {
       try {
@@ -78,73 +76,34 @@ export class LidarrMetadataProfileSync extends BaseMetadataProfileSync<MetadataP
       }
     }
 
+    // Keep every server type with its id and only toggle `allowed`; the bare names are a last resort that the server may reject.
+    const template = existingProfile ?? schemaTemplate;
+
     if (lidarrConfig.primary_types) {
-      if (existingProfile?.primaryAlbumTypes) {
-        // Updating - merge with server data to preserve structure
-        // Only types in the config array should be enabled, all others disabled
-        const enabledTypes = new Set(lidarrConfig.primary_types);
-        result.primaryAlbumTypes = existingProfile.primaryAlbumTypes.map((serverItem) => ({
+      const enabledTypes = new Set(lidarrConfig.primary_types);
+      result.primaryAlbumTypes =
+        template?.primaryAlbumTypes?.map((serverItem) => ({
           ...serverItem,
           allowed: enabledTypes.has(serverItem.albumType?.name ?? ""),
-        }));
-      } else if (schemaTemplate?.primaryAlbumTypes) {
-        // Creating new - use schema template with ALL types, enable only config types
-        const enabledTypes = new Set(lidarrConfig.primary_types);
-        result.primaryAlbumTypes = schemaTemplate.primaryAlbumTypes.map((serverItem) => ({
-          ...serverItem,
-          allowed: enabledTypes.has(serverItem.albumType?.name ?? ""),
-        }));
-      } else {
-        // No schema available - use simple structure (might fail)
-        result.primaryAlbumTypes = lidarrConfig.primary_types.map((typeName) => ({
-          albumType: { name: typeName },
-          allowed: true,
-        }));
-      }
+        })) ?? lidarrConfig.primary_types.map((typeName) => ({ albumType: { name: typeName }, allowed: true }));
     }
 
     if (lidarrConfig.secondary_types) {
-      if (existingProfile?.secondaryAlbumTypes) {
-        const enabledTypes = new Set(lidarrConfig.secondary_types);
-        result.secondaryAlbumTypes = existingProfile.secondaryAlbumTypes.map((serverItem) => ({
+      const enabledTypes = new Set(lidarrConfig.secondary_types);
+      result.secondaryAlbumTypes =
+        template?.secondaryAlbumTypes?.map((serverItem) => ({
           ...serverItem,
           allowed: enabledTypes.has(serverItem.albumType?.name ?? ""),
-        }));
-      } else if (schemaTemplate?.secondaryAlbumTypes) {
-        // Creating new - use schema template with ALL types
-        const enabledTypes = new Set(lidarrConfig.secondary_types);
-        result.secondaryAlbumTypes = schemaTemplate.secondaryAlbumTypes.map((serverItem) => ({
-          ...serverItem,
-          allowed: enabledTypes.has(serverItem.albumType?.name ?? ""),
-        }));
-      } else {
-        result.secondaryAlbumTypes = lidarrConfig.secondary_types.map((typeName) => ({
-          albumType: { name: typeName },
-          allowed: true,
-        }));
-      }
+        })) ?? lidarrConfig.secondary_types.map((typeName) => ({ albumType: { name: typeName }, allowed: true }));
     }
 
     if (lidarrConfig.release_statuses) {
-      if (existingProfile?.releaseStatuses) {
-        const enabledStatuses = new Set(lidarrConfig.release_statuses);
-        result.releaseStatuses = existingProfile.releaseStatuses.map((serverItem) => ({
+      const enabledStatuses = new Set(lidarrConfig.release_statuses);
+      result.releaseStatuses =
+        template?.releaseStatuses?.map((serverItem) => ({
           ...serverItem,
           allowed: enabledStatuses.has(serverItem.releaseStatus?.name ?? ""),
-        }));
-      } else if (schemaTemplate?.releaseStatuses) {
-        // Creating new - use schema template with ALL statuses
-        const enabledStatuses = new Set(lidarrConfig.release_statuses);
-        result.releaseStatuses = schemaTemplate.releaseStatuses.map((serverItem) => ({
-          ...serverItem,
-          allowed: enabledStatuses.has(serverItem.releaseStatus?.name ?? ""),
-        }));
-      } else {
-        result.releaseStatuses = lidarrConfig.release_statuses.map((statusName) => ({
-          releaseStatus: { name: statusName },
-          allowed: true,
-        }));
-      }
+        })) ?? lidarrConfig.release_statuses.map((statusName) => ({ releaseStatus: { name: statusName }, allowed: true }));
     }
 
     return result;
