@@ -2,7 +2,7 @@
   lib,
   pkgs,
   src,
-  version ? "1.44.2",
+  version ? "1.44.3",
   # pnpmDeps.hash is only valid for one pnpm major. The NixOS module builds with
   # the host's nixpkgs, where the unversioned pnpm can be a different major.
   # Bump before nixpkgs drops this major (pnpm EOL). In the same change, update
