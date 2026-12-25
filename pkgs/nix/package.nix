@@ -8,7 +8,7 @@
   # Bump before nixpkgs drops this major (pnpm EOL). In the same change, update
   # flake.lock to a nixpkgs that has the new major, and set the hash printed by
   # scripts/prefetch-nix-pnpm-deps.sh.
-  pnpm ? pkgs.pnpm_11,
+  pnpm ? pkgs.pnpm_12,
   ...
 }:
 pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
@@ -55,7 +55,7 @@ pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
 
   pnpmDeps = pkgs.fetchPnpmDeps {
     fetcherVersion = 4;
-    hash = "sha256-DKxcvHs1fvgsuJR/C8DEhTpkpC8qmxmEs6ZCzowUows=";
+    hash = "sha256-Up4YQoasD9hoa+syKy9SidZKsz4aVhLnqarOVuZ1plg=";
     inherit pnpm;
     inherit (finalAttrs) pname src version;
   };
