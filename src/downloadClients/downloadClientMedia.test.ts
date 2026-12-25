@@ -209,6 +209,7 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
       };
 
       const { equal: isEqual } = sync.isDownloadClientEqual(configClient, serverClient, cache);
+      expect(isEqual).toBe(true);
     });
 
     test("update_password forces password comparison", () => {
