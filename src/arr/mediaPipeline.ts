@@ -342,7 +342,7 @@ export const runMediaSyncToQualityProfiles = async <T extends MediaArrType>(
   const cfUpdateResult = await manageCf(client, mergedCFs, serverCFMapping);
   collector.add(cfUpdateResult.diffEntries);
 
-  if (cfUpdateResult.createCFs.length > 0 || cfUpdateResult.updatedCFs.length > 0) {
+  if (!getEnvs().DRY_RUN && (cfUpdateResult.createCFs.length > 0 || cfUpdateResult.updatedCFs.length > 0)) {
     // Later stages need the custom formats created or updated above.
     serverCache.customFormats = await loadServerCustomFormats(client);
   }

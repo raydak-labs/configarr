@@ -61,6 +61,7 @@ vi.mock("../notifications/notifications", () => ({
 }));
 
 import { mergeConfigsAndTemplates } from "../configMerge";
+import { loadServerCustomFormats, manageCf } from "../customFormats/customFormats";
 import { syncDownloadClientConfig } from "../downloadClientConfig/downloadClientConfigSyncer";
 import { getEnvs } from "../env";
 import { syncIndexerConfig } from "../indexerConfig/indexerConfigSync";
@@ -242,6 +243,19 @@ describe("runMediaSyncToQualityProfiles", () => {
     expect(syncObjects.qd.persist).not.toHaveBeenCalled();
     expect(syncObjects.mm.persistNaming).not.toHaveBeenCalled();
     expect(syncObjects.mm.persistMediamanagement).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { dryRun: true, loads: 1 },
+    { dryRun: false, loads: 2 },
+  ])("reads custom formats $loads time(s) when one is new and dry run is $dryRun", async ({ dryRun, loads }) => {
+    setDryRun(dryRun);
+    const cf = { name: "New" } as never;
+    vi.mocked(manageCf).mockResolvedValueOnce({ createCFs: [cf], updatedCFs: [], validCFs: [], errorCFs: [], diffEntries: [] });
+
+    await run([], syncs([]));
+
+    expect(loadServerCustomFormats).toHaveBeenCalledTimes(loads);
   });
 
   it("passes write=false to every write boundary on a dry run", async () => {
