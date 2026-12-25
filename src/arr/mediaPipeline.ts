@@ -513,6 +513,8 @@ export const runMediaSyncToQualityProfiles = async <T extends MediaArrType>(
     const qpsToDelete = unmanagedQPs.filter((qp) => qp.name && !ignoreSet.has(qp.name));
 
     if (qpsToDelete.length > 0) {
+      collector.add(qpsToDelete.map((e) => ({ resourceType: "QualityProfile", name: e.name!, action: "delete" as const })));
+
       if (getEnvs().DRY_RUN) {
         logger.info(`DryRun: Would delete QP: ${qpsToDelete.map((e) => e.name).join(", ")}`);
       } else {

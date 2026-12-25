@@ -322,9 +322,10 @@ describe("runMediaSyncToQualityProfiles", () => {
       config: config({ quality_profiles: [configQp("Managed")], delete_unmanaged_quality_profiles: { enabled: true } }),
     } as never);
 
-    await run(order, syncObjects);
+    const { collector } = await run(order, syncObjects);
 
     expect(syncObjects.qp.deleteOnServer).not.toHaveBeenCalled();
+    expect(collector.getEntries()).toContainEqual({ resourceType: "QualityProfile", name: "Unmanaged", action: "delete" });
   });
 
   it("rethrows ConfigValidationError from the TRaSH quality definition loader", async () => {

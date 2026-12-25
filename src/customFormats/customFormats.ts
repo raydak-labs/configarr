@@ -74,7 +74,8 @@ export const manageCf = async <CF extends CustomFormatRef>(
 
       try {
         if (getEnvs().DRY_RUN) {
-          logger.info(`Would create CF: ${requestConfig.name}`);
+          logger.info(`DryRun: Would create CF: ${requestConfig.name}`);
+          createCFs.push(requestConfig);
         } else {
           const createResult = await client.createCustomFormat(requestConfig);
           logger.info(`Created CF ${requestConfig.name}`);

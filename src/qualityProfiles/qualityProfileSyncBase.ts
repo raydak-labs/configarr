@@ -462,7 +462,7 @@ export abstract class BaseQualityProfileSync<T extends QualityProfileShared> {
       }
 
       logger.debug(
-        `Unmanaged QualityProfile (${unmanagedServerQp.name}) - In Sync: ${fieldChanges.length <= 0}, CF Changes: ${scoringDiff}}`,
+        `Unmanaged QualityProfile (${unmanagedServerQp.name}) - In Sync: ${fieldChanges.length <= 0}, CF Changes: ${scoringDiff}`,
       );
 
       if (scoringDiff) {

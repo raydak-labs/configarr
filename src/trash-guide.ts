@@ -264,7 +264,7 @@ export const loadQPFromTrash = async (arrType: TrashArrSupported) => {
       map.set(importTrashQP.trash_id, importTrashQP);
     }
   } catch (err: any) {
-    logger.warn(`(${arrType}) Failed loading TRaSH-Guides QualityProfiles. Continue without ...`, err?.message);
+    logger.warn(`(${arrType}) Failed loading TRaSH-Guides QualityProfiles. Continue without ... ${err?.message}`);
   }
 
   logger.debug(`(${arrType}) Found ${map.size} TRaSH-Guides QualityProfiles.`);
@@ -293,7 +293,7 @@ const loadNamingFromTrash = async <T>(arrType: TrashArrSupported, schema: z.ZodT
       map.set(item, importTrashQP);
     }
   } catch (err: any) {
-    logger.warn(`(${arrType}) Failed loading TRaSH-Guides QualityProfiles. Continue without ...`, err?.message);
+    logger.warn(`(${arrType}) Failed loading TRaSH-Guides Naming files. Continue without ... ${err?.message}`);
   }
 
   logger.debug(`(${arrType}) Found ${map.size} TRaSH-Guides Naming files.`);

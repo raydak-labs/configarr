@@ -1229,6 +1229,20 @@ describe("TrashGuide", () => {
     });
   });
 
+  test.each([
+    ["QualityProfiles", () => loadQPFromTrash("RADARR")],
+    ["Naming files", () => loadNamingFromTrashSonarr()],
+  ])("names the cause when TRaSH-Guides %s cannot be loaded", async (what, load) => {
+    vi.spyOn(fs, "readdirSync").mockImplementation(() => {
+      throw new Error("ENOENT: no such directory");
+    });
+    const warnSpy = vi.spyOn(logger, "warn");
+
+    await load();
+
+    expect(warnSpy).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(`TRaSH-Guides ${what}.*ENOENT: no such directory`));
+  });
+
   describe("loadNamingFromTrashSonarr", () => {
     test("should return valid naming data unchanged", async () => {
       const mockNaming = {
