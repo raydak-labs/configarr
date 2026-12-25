@@ -28,8 +28,6 @@ describe("HttpClient error body (real ky + local server)", () => {
 
   beforeAll(async () => {
     server = createServer((req, res) => {
-      const body = req.method === "GET" ? undefined : "{}";
-
       if (req.url === "/api/v3/rootfolder") {
         res.writeHead(400, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ message: "Root folder path is not valid" }));

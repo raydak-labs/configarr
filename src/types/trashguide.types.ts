@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { CFIDToConfigGroup, ImportCF } from "../customFormats/customFormat.types";
-import { type ArrType, ArrTypeConst } from "./common.types";
+import type { ArrType } from "./common.types";
 
 export const TrashQualityDefinitionQualitySchema = z.object({
   quality: z.string(),

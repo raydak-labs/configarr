@@ -1,7 +1,6 @@
 import type { DiffEntry, FieldChange } from "../diffReport/diffReport.types";
 import type { InputConfigMetadataProfile } from "../types/config.types";
 
-// All metadata profiles must have at least id and name
 export interface BaseMetadataProfileResource {
   id?: number;
   name?: string | null;

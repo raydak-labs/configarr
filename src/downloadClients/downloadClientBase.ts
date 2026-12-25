@@ -122,7 +122,6 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
 
   protected abstract getArrType(): ArrType;
 
-  /** Shared diff: reads no per-arr field, so it lives here and only the comparison hooks stay per-arr. */
   public abstract isDownloadClientEqual(
     config: InputConfigDownloadClient,
     server: T,
@@ -318,14 +317,7 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
 
       // A secret is only written when the YAML sets it. An omitted secret keeps the stored value,
       // even when update_password is true.
-      if (isSecret && configValue === undefined && serverFields) {
-        const serverField = serverFields.find((f) => f.name === fieldName);
-        if (serverField) {
-          return { ...field, value: serverField.value };
-        }
-      }
-
-      if (!shouldUpdatePassword && isSecret && serverFields) {
+      if (isSecret && serverFields && (configValue === undefined || !shouldUpdatePassword)) {
         const serverField = serverFields.find((f) => f.name === fieldName);
         if (serverField) {
           return { ...field, value: serverField.value };

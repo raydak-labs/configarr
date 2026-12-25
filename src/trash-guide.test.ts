@@ -1205,28 +1205,6 @@ describe("TrashGuide", () => {
       expect(result[1]?.name).toBe("x265 (no HDR/DV) vs x265 (HD)");
       expect(result[1]?.trash_description).toBe("b a");
     });
-
-    test("should return cached conflicts when cache is ready", async () => {
-      const mockConflicts = {
-        custom_formats: [
-          {
-            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: { name: "CF1", desc: "" },
-            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb: { name: "CF2", desc: "" },
-          },
-        ],
-      };
-
-      const loadJsonSpy = vi.spyOn(util, "loadJsonFile").mockReturnValue(mockConflicts);
-
-      // First call should load from file
-      const result1 = await loadTrashCFConflicts("RADARR");
-      expect(result1).toHaveLength(1);
-      expect(loadJsonSpy).toHaveBeenCalledTimes(1);
-
-      // Second call should use cache (loadJsonFile not called again)
-      // Note: In this test setup, we can't actually set cacheReady = true,
-      // but this test ensures the function handles cache correctly when used
-    });
   });
 
   describe("loadNamingFromTrashSonarr", () => {

@@ -68,10 +68,6 @@ export const logConnectionError = (error: unknown, arrType: ArrType) => {
   }
 };
 
-/**
- * Create detailed error parts for connection testing and error reporting
- * Returns an array of error messages with structured details and user-friendly messages
- */
 export const createConnectionErrorParts = (error: unknown): string[] => {
   const errorMessage = error instanceof Error ? error.message : String(error);
   const httpError = error as { response?: { status?: number; data?: unknown } };

@@ -239,7 +239,6 @@ export abstract class ProfileAwareRootFolderSync<
     return this.profileIdMaps;
   }
 
-  /** Ids for the configured tags. Names missing server-side get a negative placeholder that never matches a real id. */
   /**
    * Resolves configured tag labels to server ids without creating anything.
    *
@@ -317,7 +316,6 @@ export abstract class ProfileAwareRootFolderSync<
 
     const serverData = await this.loadRootFoldersFromServer();
 
-    // If config is empty array, all server folders should be removed
     if (rootFolders.length === 0) {
       this.logger.info(`Found ${serverData.length} differences for root folders.`);
 
@@ -351,12 +349,10 @@ export abstract class ProfileAwareRootFolderSync<
         if (!comparison.equal) {
           changed.push({ config: configFolder, server: serverFolder, fieldChanges: comparison.changes });
         }
-        // Remove from serverByPath so it won't be considered "not available anymore"
         serverByPath.delete(configPath);
       }
     }
 
-    // Any remaining server folders are not in config
     serverByPath.forEach((folder) => {
       notAvailableAnymore.push(folder);
     });
@@ -398,14 +394,12 @@ export class PathRootFolderSync extends BaseRootFolderSync<InputConfigRootFolder
 
     const serverData = await this.loadRootFoldersFromServer();
 
-    // If config is empty array, all server folders should be removed
     if (rootFolders.length === 0) {
-      const notAvailableAnymore = serverData.map((folder) => (typeof folder === "string" ? folder : folder));
-      this.logger.info(`Found ${notAvailableAnymore.length} differences for root folders.`);
+      this.logger.info(`Found ${serverData.length} differences for root folders.`);
 
       return {
         missingOnServer: [],
-        notAvailableAnymore,
+        notAvailableAnymore: serverData,
         changed: [],
       };
     }

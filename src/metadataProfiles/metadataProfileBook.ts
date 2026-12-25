@@ -50,15 +50,7 @@ export abstract class BookMetadataProfileSync extends BaseMetadataProfileSync<Bo
       return null;
     }
 
-    // Deduplicate while preserving order
-    const unique: string[] = [];
-    for (const code of parts) {
-      if (!unique.includes(code)) {
-        unique.push(code);
-      }
-    }
-
-    return unique.join(",");
+    return [...new Set(parts)].join(",");
   }
 
   public async resolveConfig(config: InputConfigMetadataProfile, serverCache: ServerCache): Promise<BookMetadataProfileResource> {

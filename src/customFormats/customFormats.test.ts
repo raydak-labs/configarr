@@ -72,7 +72,6 @@ describe("CustomFormats", () => {
       vi.spyOn(fs, "existsSync").mockReturnValue(true);
 
       vi.spyOn(fs, "readdirSync").mockReturnValue(["test.json"] as any);
-      //vi.spyOn(fs, "readFileSync").mockImplementationOnce(() => "{}");
 
       vi.spyOn(util, "loadJsonFile").mockReturnValueOnce(customCF);
 

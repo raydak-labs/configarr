@@ -5,7 +5,7 @@ import { getEnvs } from "../env";
 import { logger } from "../logger";
 import type { MediaArrType } from "../types/common.types";
 import type { InputConfigDownloadClientConfig, MergedConfigInstance } from "../types/config.types";
-import { camelToSnake, compareObjectsCarr, snakeToCamel } from "../util";
+import { compareObjectsCarr, snakeToCamel } from "../util";
 import type { DownloadClientConfigSyncResult } from "./downloadClientConfig.types";
 
 type DownloadClientConfigClient = Pick<ArrTypeToClient[MediaArrType], "getDownloadClientConfig" | "updateDownloadClientConfig">;
@@ -44,7 +44,6 @@ function filterFieldsByArrType(fields: Record<string, any>, arrType: MediaArrTyp
       continue;
     }
 
-    // Non-Whisparr field (Sonarr, Lidarr, Readarr have this)
     if (nonWhisparrFields.includes(key)) {
       if (arrType !== "WHISPARR") {
         filtered[key] = value;

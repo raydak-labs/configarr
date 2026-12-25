@@ -267,7 +267,6 @@ export const checkForConflictingCFs = (
       const matchedCFs = conflictingCFs.filter((cf) => (trashIdScores.get(cf.trash_id) ?? 0) !== 0);
 
       if (matchedCFs.length >= 2) {
-        // Resolve display names: TRaSH conflicts first, then carrIdMapping, then raw id
         const cfNames = matchedCFs
           .map((cf) => {
             const carrConfig = cfMap.carrIdMapping.get(cf.trash_id);

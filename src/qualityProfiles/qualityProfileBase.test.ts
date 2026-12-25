@@ -11,7 +11,7 @@ import {
   mapQualityProfiles,
   qualityProfilesToDiffEntries,
 } from "./qualityProfileBase";
-import { isOrderOfConfigQualitiesEqual, isOrderOfQualitiesEqual, mapQualities } from "./qualityProfileQualities";
+import { isOrderOfQualitiesEqual, mapQualities } from "./qualityProfileQualities";
 import { QualityProfileRadarrSync } from "./qualityProfileRadarr";
 
 /** calculateQualityProfilesDiff never touches the API; the client is only required by the type. */
@@ -24,50 +24,6 @@ import type { ConfigQualityProfile, ConfigQualityProfileItem, MergedConfigInstan
 import { ConfigValidationError } from "../validation";
 
 describe("qualityProfileBase", () => {
-  test("isOrderOfConfigQualitiesEqual - should match", async () => {
-    const fromConfig: ConfigQualityProfileItem[] = [
-      { name: "WEB 1080p", qualities: ["WEBDL-1080p", "WEBRip-1080p"] },
-      { name: "HDTV-1080p" },
-      { name: "Bluray-1080p" },
-      { name: "Remux-1080p" },
-      { name: "WEB 720p", qualities: ["WEBDL-720p", "WEBRip-720p"] },
-      { name: "HDTV-720p" },
-    ];
-    const fromServer: ConfigQualityProfileItem[] = [
-      { name: "WEB 1080p", qualities: ["WEBDL-1080p", "WEBRip-1080p"] },
-      { name: "HDTV-1080p" },
-      { name: "Bluray-1080p" },
-      { name: "Remux-1080p" },
-      { name: "WEB 720p", qualities: ["WEBDL-720p", "WEBRip-720p"] },
-      { name: "HDTV-720p" },
-    ];
-    const result = isOrderOfConfigQualitiesEqual(fromConfig, fromServer);
-
-    expect(result).toBe(true);
-  });
-
-  test("isOrderOfConfigQualitiesEqual - different order", async () => {
-    const fromConfig: ConfigQualityProfileItem[] = [
-      { name: "WEB 1080p", qualities: ["WEBDL-1080p", "WEBRip-1080p"] },
-      { name: "HDTV-1080p" },
-      { name: "Bluray-1080p" },
-      { name: "Remux-1080p" },
-      { name: "WEB 720p", qualities: ["WEBDL-720p", "WEBRip-720p"] },
-      { name: "HDTV-720p" },
-    ];
-    const fromServer: ConfigQualityProfileItem[] = [
-      { name: "Bluray-1080p", qualities: [] },
-      { name: "HDTV-720p", qualities: [] },
-      { name: "WEB 720p", qualities: ["WEBDL-720p", "WEBRip-720p"] },
-      { name: "HDTV-1080p", qualities: [] },
-      { name: "WEB 1080p", qualities: ["WEBDL-1080p", "WEBRip-1080p"] },
-      { name: "Remux-1080p", qualities: [] },
-    ];
-    const result = isOrderOfConfigQualitiesEqual(fromConfig, fromServer);
-
-    expect(result).toBe(false);
-  });
-
   test("mapQualities - enabled correctly mapped (default sorting)", async () => {
     const fromConfig: ConfigQualityProfileItem[] = [
       { name: "WEB 1080p", qualities: ["WEBDL-1080p", "WEBRip-1080p"] },

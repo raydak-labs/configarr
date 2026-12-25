@@ -6,7 +6,6 @@ import {
   type DownloadClientResource,
   type HostConfigResource,
   type IndexerConfigResource,
-  LanguageResource,
   type MediaManagementConfigResource,
   type MetadataProfileResource,
   type NamingConfigResource,

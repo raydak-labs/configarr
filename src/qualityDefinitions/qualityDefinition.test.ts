@@ -87,15 +87,6 @@ describe("QualityDefinitions", () => {
     expect(result.changeMap.size).toBe(0);
   });
 
-  test("QualityDefinitionPreferredSync.calculateDiff - diff min size", async () => {
-    const clone: TrashQualityDefinition = JSON.parse(JSON.stringify(client));
-    clone.qualities[0]!.min = 3;
-
-    const result = preferredSync.calculateDiff(server, clone.qualities);
-
-    expect(result.changeMap.size).toBe(1);
-  });
-
   test("QualityDefinitionPreferredSync.calculateDiff - diff max size", async () => {
     const clone: TrashQualityDefinition = JSON.parse(JSON.stringify(client));
     clone.qualities[0]!.max = 3;

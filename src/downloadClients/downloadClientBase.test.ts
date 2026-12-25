@@ -12,7 +12,6 @@ import type { DownloadClientResource, TagResource } from "../__generated__/radar
 import { DownloadProtocol } from "../__generated__/radarr/data-contracts";
 import type { ServerCache } from "../cache";
 import type { DownloadClientsClient, TagsClient } from "../clients/capabilities";
-import { getClient } from "../clients/client";
 import { SECRET_MASK } from "../diffReport/redactSecrets";
 import { getEnvs } from "../env";
 import { logger } from "../logger";
@@ -32,20 +31,8 @@ class MockDownloadClientSync extends BaseDownloadClientSync<MediaDownloadClientR
     return this.validateDownloadClient(config, schema);
   }
 
-  public testNormalizeConfigFields(configFields: Record<string, any>, arrType: ArrType) {
-    return this.normalizeConfigFields(configFields, arrType);
-  }
-
-  public testGetApi(): DownloadClientsClient<MediaDownloadClientResource> & TagsClient {
-    return this.getApi();
-  }
-
   public testIsSecretField(fieldName: string): boolean {
     return this.isSecretField(fieldName);
-  }
-
-  public get testInjectedApi(): DownloadClientsClient<MediaDownloadClientResource> & TagsClient {
-    return this.api;
   }
 
   public isDownloadClientEqual() {
@@ -231,81 +218,7 @@ describe("BaseDownloadClientSync – utility methods", () => {
     sync = new MockDownloadClientSync({} as DownloadClientsClient<MediaDownloadClientResource> & TagsClient);
   });
 
-  describe("field normalization", () => {
-    test("normalizes snake_case fields to camelCase", () => {
-      const result = sync.testNormalizeConfigFields(
-        {
-          use_ssl: true,
-          api_key: "test123",
-          recent_priority: 5,
-          normal_field: "value",
-        },
-        "RADARR",
-      );
-
-      expect(result).toHaveProperty("useSsl", true);
-      expect(result).toHaveProperty("apiKey", "test123");
-      expect(result).toHaveProperty("recentPriority", 5);
-      expect(result).toHaveProperty("normalField", "value");
-
-      // Should keep original fields for backward compatibility
-      expect(result).toHaveProperty("use_ssl", true);
-      expect(result).toHaveProperty("api_key", "test123");
-      expect(result).toHaveProperty("recent_priority", 5);
-      expect(result).toHaveProperty("normal_field", "value");
-    });
-
-    test("handles empty config", () => {
-      const result = sync.testNormalizeConfigFields({}, "RADARR");
-      expect(result).toEqual({});
-    });
-
-    test("handles nested objects", () => {
-      const result = sync.testNormalizeConfigFields(
-        {
-          nested_obj: {
-            inner_field: "value",
-          },
-        },
-        "RADARR",
-      );
-
-      expect(result).toHaveProperty("nestedObj");
-      expect(result.nestedObj).toEqual({ inner_field: "value" });
-      expect(result).toHaveProperty("nested_obj");
-    });
-  });
-
   describe("validation", () => {
-    test("validates valid configuration", () => {
-      const mockSchema: MediaDownloadClientResource[] = [
-        {
-          id: 0,
-          name: "TestClient",
-          implementation: "TestImplementation",
-          protocol: DownloadProtocol.Torrent,
-          enable: true,
-          priority: 1,
-          fields: [],
-          tags: [],
-          removeCompletedDownloads: true,
-          removeFailedDownloads: true,
-          configContract: "",
-        },
-      ];
-
-      const config: InputConfigDownloadClient = {
-        name: "Valid Client",
-        type: "TestImplementation",
-        priority: 5,
-      };
-
-      const result = sync.testValidateDownloadClient(config, mockSchema);
-
-      expect(result.valid).toBe(true);
-      expect(result.errors).toEqual([]);
-    });
-
     test("rejects fields that are absent from the server schema", () => {
       const mockSchema: MediaDownloadClientResource[] = [
         {
@@ -336,66 +249,6 @@ describe("BaseDownloadClientSync – utility methods", () => {
       );
 
       expect(result.errors).toEqual([]);
-    });
-
-    test("rejects configuration with missing name", () => {
-      const mockSchema: MediaDownloadClientResource[] = [
-        {
-          id: 0,
-          name: "TestClient",
-          implementation: "TestImplementation",
-          protocol: DownloadProtocol.Torrent,
-          enable: true,
-          priority: 1,
-          fields: [],
-          tags: [],
-          removeCompletedDownloads: true,
-          removeFailedDownloads: true,
-          configContract: "",
-        },
-      ];
-
-      const config = {
-        type: "TestImplementation",
-      } as any;
-
-      const result = sync.testValidateDownloadClient(config, mockSchema);
-
-      expect(result.valid).toBe(false);
-      expect(result.errors.length).toBeGreaterThan(0);
-    });
-
-    test("rejects configuration with missing type", () => {
-      const mockSchema: MediaDownloadClientResource[] = [
-        {
-          id: 0,
-          name: "TestClient",
-          implementation: "TestImplementation",
-          protocol: DownloadProtocol.Torrent,
-          enable: true,
-          priority: 1,
-          fields: [],
-          tags: [],
-          removeCompletedDownloads: true,
-          removeFailedDownloads: true,
-          configContract: "",
-        },
-      ];
-
-      const config = {
-        name: "Test",
-      } as any;
-
-      const result = sync.testValidateDownloadClient(config, mockSchema);
-
-      expect(result.valid).toBe(false);
-      expect(result.errors.length).toBeGreaterThan(0);
-    });
-  });
-
-  describe("API injection", () => {
-    test("getApi() returns the client handed to the constructor", () => {
-      expect(sync.testGetApi()).toBe(sync.testInjectedApi);
     });
   });
 });

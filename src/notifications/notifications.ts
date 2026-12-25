@@ -71,6 +71,22 @@ export function findNotificationSchema<N extends NotificationResourceItem>(schem
   return schema.find((s) => s.implementation?.toLowerCase() === target || s.implementationName?.toLowerCase() === target);
 }
 
+/** Match by name; an ambiguous name or a different type on the server is a config error. */
+function findServerNotification<N extends NotificationResourceItem>(existing: N[], item: { name: string; type: string }): N | undefined {
+  const matches = existing.filter((e) => e.name?.toLowerCase() === item.name.toLowerCase());
+  if (matches.length > 1) {
+    throw new ConfigValidationError(`Ambiguous notification '${item.name}'`);
+  }
+  const serverNotification = matches[0];
+  if (serverNotification && !findNotificationSchema([serverNotification], item.type)) {
+    const serverType = serverNotification.implementation ?? serverNotification.implementationName ?? "";
+    throw new ConfigValidationError(
+      `Notification '${item.name}' exists as type '${serverType}' but config says '${item.type}'; rename it or remove the server entry`,
+    );
+  }
+  return serverNotification;
+}
+
 /** Fail before syncing when config conflicts with server schemas. */
 export async function validateNotifications<N extends NotificationResourceItem>(
   client: NotificationsClient<N>,
@@ -127,23 +143,7 @@ export async function validateNotifications<N extends NotificationResourceItem>(
       }
     }
 
-    const matches = existing.filter((e) => e.name?.toLowerCase() === item.name.toLowerCase());
-    if (matches.length > 1) {
-      throw new ConfigValidationError(`Ambiguous notification '${item.name}'`);
-    }
-    const serverNotification = matches[0];
-    if (serverNotification) {
-      const targetType = item.type.toLowerCase();
-      const typeMatches =
-        serverNotification.implementation?.toLowerCase() === targetType ||
-        serverNotification.implementationName?.toLowerCase() === targetType;
-      if (!typeMatches) {
-        const serverType = serverNotification.implementation ?? serverNotification.implementationName ?? "";
-        throw new ConfigValidationError(
-          `Notification '${item.name}' exists as type '${serverType}' but config says '${item.type}'; rename it or remove the server entry`,
-        );
-      }
-    }
+    findServerNotification(existing, item);
   }
 }
 
@@ -183,23 +183,7 @@ export async function syncNotifications<N extends NotificationResourceItem>(
       throw new ConfigValidationError(`Unknown notification type '${item.type}'`);
     }
 
-    const matches = existing.filter((e) => e.name?.toLowerCase() === item.name.toLowerCase());
-    if (matches.length > 1) {
-      throw new ConfigValidationError(`Ambiguous notification '${item.name}'`);
-    }
-    const serverNotification = matches[0];
-    if (serverNotification) {
-      const targetType = item.type.toLowerCase();
-      const typeMatches =
-        serverNotification.implementation?.toLowerCase() === targetType ||
-        serverNotification.implementationName?.toLowerCase() === targetType;
-      if (!typeMatches) {
-        const serverType = serverNotification.implementation ?? serverNotification.implementationName ?? "";
-        throw new ConfigValidationError(
-          `Notification '${item.name}' exists as type '${serverType}' but config says '${item.type}'; rename it or remove the server entry`,
-        );
-      }
-    }
+    const serverNotification = findServerNotification(existing, item);
 
     if (!serverNotification) {
       const payload = structuredClone(schemaItem);

@@ -1,7 +1,7 @@
 import type { ReleaseProfileResource } from "../__generated__/sonarr-v5/data-contracts";
 import type { IndexerListItem, ReleaseProfilesApi } from "../clients/capabilities";
 import type { FieldChange } from "../diffReport/diffReport.types";
-import type { Tag, TagResolveOptions } from "../tags/tag.types";
+import { renderTags } from "../tags/renderTags";
 import { resolveTagNames } from "../tags/tags";
 import type { InputConfigReleaseProfile } from "../types/config.types";
 import { ConfigValidationError } from "../validation";
@@ -27,15 +27,6 @@ function sortedNumbers(values: number[] | null | undefined): number[] {
 
 function sortedTerms(value: unknown): string[] {
   return normalizeTerms(value).sort();
-}
-
-function renderTagIds(ids: number[], placeholderLabels?: Map<number, string>): Array<number | string> {
-  if (placeholderLabels === undefined) {
-    return ids;
-  }
-  const resolved = ids.filter((id) => !placeholderLabels.has(id));
-  const pending = ids.filter((id) => placeholderLabels.has(id)).map((id) => placeholderLabels.get(id) as string);
-  return [...resolved, ...pending];
 }
 
 function sonarrProfileKey(profile: ReleaseProfileResource, supportsName: boolean): string {
@@ -85,7 +76,7 @@ function compareSonarrFields(
   const mappedTags = sortedNumbers(mapped.tags);
   const serverTags = sortedNumbers(server.tags);
   if (JSON.stringify(mappedTags) !== JSON.stringify(serverTags)) {
-    changes.push({ field: "tags", from: serverTags, to: renderTagIds(mappedTags, placeholderLabels) });
+    changes.push({ field: "tags", from: serverTags, to: renderTags(mappedTags, placeholderLabels) });
   }
 
   const configuredExcludedTags = sortedNumbers(mapped.excludedTags);
@@ -94,7 +85,7 @@ function compareSonarrFields(
     changes.push({
       field: "excludedTags",
       from: currentExcludedTags,
-      to: renderTagIds(configuredExcludedTags, placeholderLabels),
+      to: renderTags(configuredExcludedTags, placeholderLabels),
     });
   }
 

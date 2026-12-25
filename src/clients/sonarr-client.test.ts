@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SeasonPackUpgradeType } from "../__generated__/sonarr-v5/data-contracts";
-import { logger } from "../logger";
 import { expectDownloadClientRedacted } from "./downloadClientRedaction";
 import { expectNotificationWriteRedacted } from "./notificationWriteRedaction";
 import { SonarrClient } from "./sonarr-client";

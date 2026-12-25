@@ -56,12 +56,6 @@ describe("downloadClientConfigSyncer", () => {
   });
 
   describe("syncDownloadClientConfig", () => {
-    it("should export syncDownloadClientConfig function", async () => {
-      const { syncDownloadClientConfig } = await import("./downloadClientConfigSyncer");
-      expect(syncDownloadClientConfig).toBeDefined();
-      expect(typeof syncDownloadClientConfig).toBe("function");
-    });
-
     it("should return updated: false when no download_clients config specified", async () => {
       const { syncDownloadClientConfig } = await import("./downloadClientConfigSyncer");
       const config: MergedConfigInstance = {

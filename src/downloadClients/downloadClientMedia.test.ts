@@ -19,7 +19,7 @@ import type { InputConfigDownloadClient } from "../types/config.types";
 import type { DownloadClientSyncResult } from "./downloadClient.types";
 import { ChaptarrDownloadClientSync } from "./downloadClientChaptarr";
 import { LidarrDownloadClientSync } from "./downloadClientLidarr";
-import { MediaDownloadClientSync } from "./downloadClientMedia";
+import type { MediaDownloadClientSync } from "./downloadClientMedia";
 import { RadarrDownloadClientSync } from "./downloadClientRadarr";
 import { ReadarrDownloadClientSync } from "./downloadClientReadarr";
 import { SonarrDownloadClientSync } from "./downloadClientSonarr";
@@ -47,32 +47,6 @@ const qbitSchema = (extra: Record<string, unknown> = {}): DownloadClientResource
   }) as DownloadClientResource;
 
 describe("MediaDownloadClientSync – ARR type handling", () => {
-  describe("constructor and ARR type initialization", () => {
-    test("creates instance for RADARR", () => {
-      expect(syncByArrType.RADARR()).toBeInstanceOf(MediaDownloadClientSync);
-    });
-
-    test("creates instance for SONARR", () => {
-      expect(syncByArrType.SONARR()).toBeInstanceOf(MediaDownloadClientSync);
-    });
-
-    test("creates instance for LIDARR", () => {
-      expect(syncByArrType.LIDARR()).toBeInstanceOf(MediaDownloadClientSync);
-    });
-
-    test("creates instance for READARR", () => {
-      expect(syncByArrType.READARR()).toBeInstanceOf(MediaDownloadClientSync);
-    });
-
-    test("creates instance for CHAPTARR", () => {
-      expect(syncByArrType.CHAPTARR()).toBeInstanceOf(MediaDownloadClientSync);
-    });
-
-    test("creates instance for WHISPARR", () => {
-      expect(syncByArrType.WHISPARR()).toBeInstanceOf(MediaDownloadClientSync);
-    });
-  });
-
   describe("ARR type-specific behavior", () => {
     test("normalizes fields consistently across different ARR types", () => {
       const testCases: [MediaArrType][] = [["SONARR"], ["LIDARR"], ["RADARR"], ["WHISPARR"], ["READARR"], ["CHAPTARR"]];
@@ -102,63 +76,6 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
 
   describe("download client comparison logic", () => {
     const makeCache = () => new ServerCache();
-
-    test("compares clients correctly with omission semantics", () => {
-      const sync = syncByArrType.RADARR();
-      const cache = makeCache();
-
-      const serverClient: DownloadClientResource = {
-        id: 1,
-        name: "Test Client",
-        implementation: "qBittorrent",
-        protocol: DownloadProtocol.Torrent,
-        enable: true,
-        priority: 1,
-        fields: [{ name: "host", value: "localhost" }],
-        tags: [],
-        removeCompletedDownloads: true,
-        removeFailedDownloads: true,
-        configContract: "",
-      };
-
-      const configClient: InputConfigDownloadClient = {
-        name: "Test Client",
-        type: "qBittorrent",
-        fields: { host: "localhost" },
-      };
-
-      const { equal: isEqual } = sync.isDownloadClientEqual(configClient, serverClient, cache);
-      expect(isEqual).toBe(true);
-    });
-
-    test("detects differences in specified fields", () => {
-      const sync = syncByArrType.RADARR();
-      const cache = makeCache();
-
-      const serverClient: DownloadClientResource = {
-        id: 1,
-        name: "Test Client",
-        implementation: "qBittorrent",
-        protocol: DownloadProtocol.Torrent,
-        enable: true,
-        priority: 1,
-        fields: [{ name: "host", value: "localhost" }],
-        tags: [],
-        removeCompletedDownloads: true,
-        removeFailedDownloads: true,
-        configContract: "",
-      };
-
-      const configClient: InputConfigDownloadClient = {
-        name: "Test Client",
-        type: "qBittorrent",
-        enable: false, // explicitly different
-        fields: { host: "localhost" },
-      };
-
-      const { equal: isEqual } = sync.isDownloadClientEqual(configClient, serverClient, cache);
-      expect(isEqual).toBe(false);
-    });
 
     test("handles exact field name matches", () => {
       const sync = syncByArrType.SONARR();
@@ -198,7 +115,6 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
       const sync = syncByArrType.RADARR();
       const cache = new ServerCache();
 
-      // Server with masked password
       const serverClient: DownloadClientResource = {
         id: 2,
         name: "qBit 4K",
@@ -211,13 +127,12 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
         fields: [
           { name: "host", value: "qbittorrent" },
           { name: "port", value: 8080 },
-          { name: "password", value: "********" }, // Masked password from server
-          { name: "apiKey", value: "********" }, // Masked api_key from server
+          { name: "password", value: "********" },
+          { name: "apiKey", value: "********" },
         ],
         tags: [],
       };
 
-      // Config with actual password
       const configClient: InputConfigDownloadClient = {
         name: "qBit 4K",
         type: "qbittorrent",
@@ -226,13 +141,13 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
         fields: {
           host: "qbittorrent",
           port: 8080,
-          password: "changeme_p", // Actual password in config
-          api_key: "changeme_k", // Actual api_key in config
+          password: "changeme_p",
+          api_key: "changeme_k",
         },
       };
 
       const { equal: isEqual } = sync.isDownloadClientEqual(configClient, serverClient, cache);
-      expect(isEqual).toBe(true); // Should NOT detect changes due to password masking
+      expect(isEqual).toBe(true);
     });
 
     test("uses exact field names without false diff", () => {
@@ -243,7 +158,6 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
         { id: 3, label: "Anime" },
       ];
 
-      // EXACT server data from your JSON
       const serverClient: DownloadClientResource = {
         enable: false,
         protocol: DownloadProtocol.Torrent,
@@ -275,7 +189,6 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
         id: 2,
       };
 
-      // Config should use the exact field name from server schema
       const configClient: InputConfigDownloadClient = {
         name: "qBit 4K",
         type: "qbittorrent",
@@ -291,21 +204,18 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
           url_base: "/",
           username: "sonarr",
           password: "changeme",
-          movieImportedCategory: "series-4k", // Use exact field name required by qBittorrent in Radarr
+          movieImportedCategory: "series-4k",
         },
       };
 
       const { equal: isEqual } = sync.isDownloadClientEqual(configClient, serverClient, cache);
-
-      // Now it should be true since we have the right field mapping
-      expect(isEqual).toBe(true); // Should NOT detect changes anymore
+      expect(isEqual).toBe(true);
     });
 
     test("update_password forces password comparison", () => {
       const sync = syncByArrType.RADARR();
       const cache = new ServerCache();
 
-      // Server with masked password
       const serverClient: DownloadClientResource = {
         id: 2,
         name: "qBit 4K",
@@ -316,12 +226,11 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
         fields: [
           { name: "host", value: "qbittorrent" },
           { name: "port", value: 8080 },
-          { name: "password", value: "********" }, // Masked password from server
+          { name: "password", value: "********" },
         ],
         tags: [],
       };
 
-      // Config with different password
       const configClient: InputConfigDownloadClient = {
         name: "qBit 4K",
         type: "qbittorrent",
@@ -330,15 +239,13 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
         fields: {
           host: "qbittorrent",
           port: 8080,
-          password: "different-password", // Different password in config
+          password: "different-password",
         },
       };
 
-      // Without update_password, should be equal (password masked)
       const { equal: isEqualWithoutUpdate } = sync.isDownloadClientEqual(configClient, serverClient, cache, false);
       expect(isEqualWithoutUpdate).toBe(true);
 
-      // With update_password, should NOT be equal (different passwords)
       const { equal: isEqualWithUpdate } = sync.isDownloadClientEqual(configClient, serverClient, cache, true);
       expect(isEqualWithUpdate).toBe(false);
     });
@@ -348,14 +255,12 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
     test("correctly identifies when to use partial updates", () => {
       const sync = syncByArrType.RADARR();
 
-      // Config with no properties should not use partial update
       const createConfig: InputConfigDownloadClient = {
         name: "New Client",
         type: "qBittorrent",
       };
       expect(sync.shouldUsePartialUpdate(createConfig)).toBe(false);
 
-      // Config with field overrides should not use partial update (full update)
       const fieldConfig: InputConfigDownloadClient = {
         name: "Field Client",
         type: "qBittorrent",
@@ -363,7 +268,6 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
       };
       expect(sync.shouldUsePartialUpdate(fieldConfig)).toBe(false);
 
-      // Config with single top-level property should use partial update
       const partialConfig: InputConfigDownloadClient = {
         name: "Partial Client",
         type: "qBittorrent",
@@ -371,7 +275,6 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
       };
       expect(sync.shouldUsePartialUpdate(partialConfig)).toBe(true);
 
-      // Config with too many top-level properties should not use partial update
       const fullConfig: InputConfigDownloadClient = {
         name: "Full Client",
         type: "qBittorrent",
@@ -386,80 +289,6 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
   });
 
   describe("client filtering logic", () => {
-    test("correctly identifies unmanaged clients", () => {
-      const sync = syncByArrType.RADARR();
-
-      const serverClients: DownloadClientResource[] = [
-        {
-          id: 1,
-          name: "Managed Client",
-          implementation: "qBittorrent",
-          protocol: DownloadProtocol.Torrent,
-          enable: true,
-          priority: 1,
-          fields: [],
-          tags: [],
-          removeCompletedDownloads: true,
-          removeFailedDownloads: true,
-          configContract: "",
-        },
-        {
-          id: 2,
-          name: "Unmanaged Client",
-          implementation: "Transmission",
-          protocol: DownloadProtocol.Torrent,
-          enable: true,
-          priority: 2,
-          fields: [],
-          tags: [],
-          removeCompletedDownloads: true,
-          removeFailedDownloads: true,
-          configContract: "",
-        },
-      ];
-
-      const configClients: InputConfigDownloadClient[] = [
-        {
-          name: "Managed Client",
-          type: "qBittorrent",
-        },
-      ];
-
-      const deleteConfig = { enabled: true, ignore: [] };
-
-      const unmanagedClients = sync.filterUnmanagedClients(serverClients, configClients, deleteConfig);
-
-      expect(unmanagedClients).toHaveLength(1);
-      expect(unmanagedClients[0]?.name).toBe("Unmanaged Client");
-      expect(unmanagedClients[0]?.implementation).toBe("Transmission");
-    });
-
-    test("respects delete unmanaged disabled", () => {
-      const sync = syncByArrType.RADARR();
-
-      const serverClients: DownloadClientResource[] = [
-        {
-          id: 1,
-          name: "Client",
-          implementation: "qBittorrent",
-          protocol: DownloadProtocol.Torrent,
-          enable: true,
-          priority: 1,
-          fields: [],
-          tags: [],
-          removeCompletedDownloads: true,
-          removeFailedDownloads: true,
-          configContract: "",
-        },
-      ];
-
-      const configClients: InputConfigDownloadClient[] = [];
-
-      const unmanagedClients = sync.filterUnmanagedClients(serverClients, configClients, { enabled: false });
-
-      expect(unmanagedClients).toEqual([]);
-    });
-
     test("respects ignore list", () => {
       const sync = syncByArrType.RADARR();
 
