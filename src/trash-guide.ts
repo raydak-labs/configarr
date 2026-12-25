@@ -456,10 +456,7 @@ export const transformTrashQPToTemplate = (
       if (!e.allowed) {
         return null;
       }
-      // TRaSH-Guides now provides qualities in display order (highest-to-lowest)
-      // Old behavior (useOldQualityOrder=true): reverse nested items to convert from API order
-      // New behavior (useOldQualityOrder=false): use items as-is since they're already in display order
-      // Use a non-mutating reverse to avoid side effects on the original TrashQP data
+      // TRaSH-Guides list qualities in display order; useOldQualityOrder handles older guide revisions in API order.
       return {
         name: e.name,
         qualities: useOldQualityOrder ? (e.items ? [...e.items].reverse() : undefined) : e.items,
@@ -467,8 +464,6 @@ export const transformTrashQPToTemplate = (
     })
     .filter(notEmpty);
 
-  // Old behavior: reverse the entire array to convert from API order to display order
-  // New behavior: use items as-is since TRaSH-Guides now provides them in display order
   const qualities = useOldQualityOrder ? items.toReversed() : items;
 
   return {
@@ -661,7 +656,6 @@ export const transformTrashQDs = (data: TrashQualityDefinition, ratio: number | 
 
   // TODO: maybe add check for duplicates?
   const transformQualities = data.qualities.map((trashQuality) => {
-    // Adjust preffered size if preferedRatio is set
     const adjustedPreferred = interpolateSize(trashQuality.min, trashQuality.max, trashQuality.preferred, ratio);
     logger.debug(`QualityDefinition "${trashQuality.quality} adjusting preferred by ratio ${ratio} to value "${adjustedPreferred}"`);
 

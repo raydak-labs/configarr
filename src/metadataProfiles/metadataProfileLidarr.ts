@@ -186,8 +186,6 @@ export class LidarrMetadataProfileSync extends BaseMetadataProfileSync<MetadataP
     ];
 
     for (const category of categories) {
-      // Only compare a category if it's actually defined in config - matches the original
-      // isConfigEqual behavior of leaving undefined-in-config categories untouched.
       if (!category.enabled) continue;
 
       const serverEnabled = enabledNames(category.server);
@@ -210,7 +208,6 @@ export class LidarrMetadataProfileSync extends BaseMetadataProfileSync<MetadataP
       return null;
     }
 
-    // Validate ALL profiles FIRST before any processing
     this.validateAllProfiles(profiles);
 
     const serverData = await this.loadFromServer();
@@ -232,7 +229,6 @@ export class LidarrMetadataProfileSync extends BaseMetadataProfileSync<MetadataP
       if (!serverProfile) {
         missingOnServer.push(configProfile);
       } else {
-        // For comparison, create resolved config WITHOUT server data (simple structure)
         const lidarrConfig = configProfile as InputConfigLidarrMetadataProfile;
         const simpleResolvedConfig: MetadataProfileResource = {
           name: lidarrConfig.name,

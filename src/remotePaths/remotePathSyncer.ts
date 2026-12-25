@@ -84,9 +84,6 @@ export function remotePathsToDiffEntries(diff: RemotePathDiff): DiffEntry[] {
   return entries;
 }
 
-/**
- * Sync remote path mappings for a specific *Arr instance
- */
 export async function syncRemotePaths(
   client: RemotePathClient,
   arrType: MediaArrType,
@@ -96,14 +93,11 @@ export async function syncRemotePaths(
   const remotePaths = config.download_clients?.remote_paths;
   const deleteUnmanaged = config.download_clients?.delete_unmanaged_remote_paths ?? false;
 
-  // If remote_paths is undefined/not present, skip management entirely
   if (remotePaths === undefined) {
     logger.debug(`No remote path mappings specified for ${arrType}`);
     return { created: 0, updated: 0, deleted: 0, unchanged: 0, arrType, diffEntries: [] };
   }
 
-  // If remote_paths is empty array [], skip unless delete_unmanaged is enabled
-  // This allows users to opt-in to deleting all remote paths with delete_unmanaged_remote_paths: true
   if (remotePaths.length === 0) {
     if (!deleteUnmanaged) {
       logger.debug(`No remote path mappings specified for ${arrType}`);
@@ -161,7 +155,6 @@ export async function syncRemotePaths(
       } catch (error) {
         const errorMsg = error instanceof Error ? error.message : String(error);
         if (errorMsg.includes("RemotePath already configured") || errorMsg.includes("already exists")) {
-          // Try to find the existing mapping and update it (match by host AND remotePath)
           const normalizedConfigPath = normalizeRemotePath(config.remote_path);
           const existingMapping = serverMappings.find(
             (m: RemotePathMappingResource) =>

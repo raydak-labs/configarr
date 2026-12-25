@@ -12,9 +12,6 @@ const ABSOLUTE_OR_DRIVE_PATH_REGEX = /^([a-zA-Z]:|\\\\[^\\/]+[\\/][^\\/]+|\/)/;
 
 const PATH_REQUIREMENTS = "must be an absolute path (start with /, X:/ or \\\\server\\share)";
 
-/**
- * Zod schema for validating remote path configuration
- */
 export const RemotePathConfigSchema = z.object({
   host: z.string().min(1, "Host is required"),
   remote_path: z.string().min(1, "Remote path is required").regex(ABSOLUTE_OR_DRIVE_PATH_REGEX, `Remote path ${PATH_REQUIREMENTS}`),

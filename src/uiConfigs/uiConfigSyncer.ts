@@ -13,15 +13,11 @@ function hasValidId(config: Record<string, unknown>): config is UiConfigResource
   return typeof config.id === "number" && config.id > 0;
 }
 
-/**
- * Sync UI config for a specific *Arr instance
- */
 export async function syncUiConfig(
   client: UiConfigClient,
   arrType: MediaArrType,
   uiConfig: UiConfigType | undefined,
 ): Promise<UiConfigSyncResult> {
-  // If ui_config is undefined/not present, skip management entirely
   if (uiConfig === undefined) {
     logger.debug(`No UI config specified for ${arrType}`);
     return { updated: false, arrType, fieldChanges: [] };

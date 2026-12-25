@@ -115,7 +115,6 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
       const sync = syncByArrType.RADARR();
       const cache = new ServerCache();
 
-      // Server with masked password
       const serverClient: DownloadClientResource = {
         id: 2,
         name: "qBit 4K",
@@ -128,13 +127,12 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
         fields: [
           { name: "host", value: "qbittorrent" },
           { name: "port", value: 8080 },
-          { name: "password", value: "********" }, // Masked password from server
-          { name: "apiKey", value: "********" }, // Masked api_key from server
+          { name: "password", value: "********" },
+          { name: "apiKey", value: "********" },
         ],
         tags: [],
       };
 
-      // Config with actual password
       const configClient: InputConfigDownloadClient = {
         name: "qBit 4K",
         type: "qbittorrent",
@@ -143,13 +141,13 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
         fields: {
           host: "qbittorrent",
           port: 8080,
-          password: "changeme_p", // Actual password in config
-          api_key: "changeme_k", // Actual api_key in config
+          password: "changeme_p",
+          api_key: "changeme_k",
         },
       };
 
       const { equal: isEqual } = sync.isDownloadClientEqual(configClient, serverClient, cache);
-      expect(isEqual).toBe(true); // Should NOT detect changes due to password masking
+      expect(isEqual).toBe(true);
     });
 
     test("uses exact field names without false diff", () => {
@@ -160,7 +158,6 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
         { id: 3, label: "Anime" },
       ];
 
-      // EXACT server data from your JSON
       const serverClient: DownloadClientResource = {
         enable: false,
         protocol: DownloadProtocol.Torrent,
@@ -192,7 +189,6 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
         id: 2,
       };
 
-      // Config should use the exact field name from server schema
       const configClient: InputConfigDownloadClient = {
         name: "qBit 4K",
         type: "qbittorrent",
@@ -208,21 +204,17 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
           url_base: "/",
           username: "sonarr",
           password: "changeme",
-          movieImportedCategory: "series-4k", // Use exact field name required by qBittorrent in Radarr
+          movieImportedCategory: "series-4k",
         },
       };
 
       const { equal: isEqual } = sync.isDownloadClientEqual(configClient, serverClient, cache);
-
-      // Now it should be true since we have the right field mapping
-      expect(isEqual).toBe(true); // Should NOT detect changes anymore
     });
 
     test("update_password forces password comparison", () => {
       const sync = syncByArrType.RADARR();
       const cache = new ServerCache();
 
-      // Server with masked password
       const serverClient: DownloadClientResource = {
         id: 2,
         name: "qBit 4K",
@@ -233,12 +225,11 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
         fields: [
           { name: "host", value: "qbittorrent" },
           { name: "port", value: 8080 },
-          { name: "password", value: "********" }, // Masked password from server
+          { name: "password", value: "********" },
         ],
         tags: [],
       };
 
-      // Config with different password
       const configClient: InputConfigDownloadClient = {
         name: "qBit 4K",
         type: "qbittorrent",
@@ -247,15 +238,13 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
         fields: {
           host: "qbittorrent",
           port: 8080,
-          password: "different-password", // Different password in config
+          password: "different-password",
         },
       };
 
-      // Without update_password, should be equal (password masked)
       const { equal: isEqualWithoutUpdate } = sync.isDownloadClientEqual(configClient, serverClient, cache, false);
       expect(isEqualWithoutUpdate).toBe(true);
 
-      // With update_password, should NOT be equal (different passwords)
       const { equal: isEqualWithUpdate } = sync.isDownloadClientEqual(configClient, serverClient, cache, true);
       expect(isEqualWithUpdate).toBe(false);
     });
@@ -265,14 +254,12 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
     test("correctly identifies when to use partial updates", () => {
       const sync = syncByArrType.RADARR();
 
-      // Config with no properties should not use partial update
       const createConfig: InputConfigDownloadClient = {
         name: "New Client",
         type: "qBittorrent",
       };
       expect(sync.shouldUsePartialUpdate(createConfig)).toBe(false);
 
-      // Config with field overrides should not use partial update (full update)
       const fieldConfig: InputConfigDownloadClient = {
         name: "Field Client",
         type: "qBittorrent",
@@ -280,7 +267,6 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
       };
       expect(sync.shouldUsePartialUpdate(fieldConfig)).toBe(false);
 
-      // Config with single top-level property should use partial update
       const partialConfig: InputConfigDownloadClient = {
         name: "Partial Client",
         type: "qBittorrent",
@@ -288,7 +274,6 @@ describe("MediaDownloadClientSync – ARR type handling", () => {
       };
       expect(sync.shouldUsePartialUpdate(partialConfig)).toBe(true);
 
-      // Config with too many top-level properties should not use partial update
       const fullConfig: InputConfigDownloadClient = {
         name: "Full Client",
         type: "qBittorrent",

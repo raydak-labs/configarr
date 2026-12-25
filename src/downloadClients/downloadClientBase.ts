@@ -122,7 +122,6 @@ export abstract class BaseDownloadClientSync<T extends DownloadClientShared> {
 
   protected abstract getArrType(): ArrType;
 
-  /** Shared diff: reads no per-arr field, so it lives here and only the comparison hooks stay per-arr. */
   public abstract isDownloadClientEqual(
     config: InputConfigDownloadClient,
     server: T,

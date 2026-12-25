@@ -58,7 +58,6 @@ describe("ProwlarrSyncer", () => {
 
     expect(syncDownloadClients).toHaveBeenCalledTimes(1);
     expect(deleteUnmanagedInstanceTags).toHaveBeenCalledTimes(1);
-    // The wrapper no longer resolves its own client, so the syncer hands its own down.
     expect(deleteUnmanagedInstanceTags.mock.calls[0]![0]).toBe(prowlarrClient);
     // Reloaded once up front and once before the tag cleanup, so provider-created tags are seen.
     expect(loadServerTags).toHaveBeenCalledTimes(2);

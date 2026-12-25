@@ -44,7 +44,6 @@ function filterFieldsByArrType(fields: Record<string, any>, arrType: MediaArrTyp
       continue;
     }
 
-    // Non-Whisparr field (Sonarr, Lidarr, Readarr have this)
     if (nonWhisparrFields.includes(key)) {
       if (arrType !== "WHISPARR") {
         filtered[key] = value;

@@ -270,7 +270,6 @@ async function performCloneOperation(gitUrl: string, rootPath: string, sparseCon
 
   if (disableGitCloneOptions) {
     logger.debug(`CONFIGARR_DISABLE_GIT_CLONE_OPTIONS is set - using clean clone without filter or sparse options`);
-    // Clean clone without filter or sparse options
     await simpleGit().clone(gitUrl, rootPath);
   } else {
     const cloneArgs = ["--filter=blob:none"];
@@ -342,7 +341,6 @@ export const cloneGitRepo = async (
 
     let updated = false;
 
-    // Pull if not in detached HEAD state
     if (!result.detached) {
       const res = await gitClient.pull();
       if (res.files.length > 0) {
