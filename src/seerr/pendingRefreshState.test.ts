@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -130,5 +130,20 @@ describe("createPendingRefreshStore", () => {
     const store = createPendingRefreshStore(path.join(blockingFile, "state"), "http://seerr:5055");
     expect(() => store.markPending("conn-a")).not.toThrow();
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("Could not persist"));
+  });
+
+  it("reclaims a stale lock file and leaves no lock files behind", () => {
+    const store = createPendingRefreshStore(stateDir, "http://seerr:5055");
+    store.markPending("conn-a");
+    const [markerName] = markerFiles();
+    expect(markerName).toBeDefined();
+    const lockFile = path.join(markerDir, `${String(markerName)}.lock`);
+    writeFileSync(lockFile, "", "utf8");
+    const past = new Date(Date.now() - 60_000);
+    utimesSync(lockFile, past, past);
+
+    store.clearPending("conn-a");
+
+    expect(markerFiles()).toEqual([]);
   });
 });

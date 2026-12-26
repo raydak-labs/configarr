@@ -71,10 +71,21 @@ export async function syncMediaServer(
   const settingsEntries: DiffEntry[] =
     fieldChanges.length > 0 ? [{ resourceType: "SeerrMediaServer", name: config.type, action: "update", fieldChanges }] : [];
 
+  const connectionChanged = fieldChanges.some((change) => CONNECTION_FIELD_SET.has(change.field));
+  const connectionHash = connectionFingerprint(currentSettings, desired);
+  const previousPending = config.libraries !== undefined ? refreshState.getPending() : undefined;
+
   if (fieldChanges.length > 0 && !dryRun) {
+    if (connectionChanged && config.libraries !== undefined) {
+      refreshState.markPending(connectionHash);
+    }
     try {
       await client.updateJellyfinSettings(desired);
     } catch (error: unknown) {
+      if (connectionChanged && config.libraries !== undefined) {
+        if (previousPending !== undefined) refreshState.markPending(previousPending);
+        else refreshState.clearPending(connectionHash);
+      }
       // Seerr passes the media server's status through, so a 401 here is Jellyfin's, not Seerr's (the GET above passed).
       return skipped(liveTestFailure(config, error));
     }
@@ -82,9 +93,16 @@ export async function syncMediaServer(
 
   if (config.libraries === undefined) return { entries: settingsEntries, errors: [] };
 
-  const connectionChanged = fieldChanges.some((change) => CONNECTION_FIELD_SET.has(change.field));
-  const connectionHash = connectionFingerprint(currentSettings, desired);
-  const libraries = await syncLibraries(client, config, config.libraries, connectionChanged, connectionHash, dryRun, refreshState);
+  const libraries = await syncLibraries(
+    client,
+    config,
+    config.libraries,
+    connectionChanged,
+    connectionHash,
+    previousPending,
+    dryRun,
+    refreshState,
+  );
   return { entries: [...settingsEntries, ...libraries.entries], errors: libraries.errors };
 }
 
@@ -114,31 +132,30 @@ async function syncLibraries(
   wanted: string[],
   connectionChanged: boolean,
   connectionHash: string,
+  previousPending: string | undefined,
   dryRun: boolean,
   refreshState: PendingRefreshStore,
 ): Promise<SeerrFeatureResult> {
-  const pending = refreshState.getPending();
-
   if (dryRun) {
     const libraries = await client.getJellyfinLibraries();
     const missing = missingNames(libraries, wanted);
     if (missing.length > 0) {
       logger.info(`media_server.libraries: ${missing.join(", ")} not known yet; a real run syncs libraries first.`);
-    } else if (connectionChanged || pending !== undefined) {
+    } else if (connectionChanged || previousPending !== undefined) {
       logger.info("media_server.libraries: library sync is pending; a real run syncs libraries first.");
     }
     return { entries: libraryEntries(libraries, wanted), errors: [] };
   }
 
   let libraries: JellyfinLibrary[];
-  if (connectionChanged || pending !== undefined) {
+  if (connectionChanged || previousPending !== undefined) {
     try {
       libraries = await client.syncJellyfinLibraries();
     } catch (error: unknown) {
       refreshState.markPending(connectionHash);
       return skipped(librarySyncFailure(config, error));
     }
-    refreshState.clearPending(connectionHash, pending);
+    refreshState.clearPending(connectionHash, previousPending);
   } else {
     libraries = await client.getJellyfinLibraries();
     if (missingNames(libraries, wanted).length > 0) {

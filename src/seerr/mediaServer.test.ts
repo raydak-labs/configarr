@@ -281,7 +281,10 @@ describe("syncMediaServer", () => {
       expect(first.entries).toEqual([expect.objectContaining({ resourceType: "SeerrMediaServer" })]);
       expect(first.errors).toEqual([expect.stringContaining("library sync failed")]);
       expect(client.getJellyfinLibraries).not.toHaveBeenCalled();
-      expect(store.markPending).toHaveBeenCalledOnce();
+      expect(store.markPending).toHaveBeenCalled();
+      expect(store.markPending.mock.invocationCallOrder[0]).toBeLessThan(
+        client.updateJellyfinSettings.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
+      );
       expect(store.clearPending).not.toHaveBeenCalled();
 
       // Run 2: identical settings (no connection change), cached names already match, but pending refresh forces sync.
@@ -353,6 +356,24 @@ describe("syncMediaServer", () => {
       expect(store.getPending).not.toHaveBeenCalled();
       expect(store.markPending).not.toHaveBeenCalled();
       expect(store.clearPending).not.toHaveBeenCalled();
+    });
+
+    it("rolls back the pre-written pending marker if updateJellyfinSettings fails", async () => {
+      client.updateJellyfinSettings.mockRejectedValueOnce(httpError(401));
+      const freshStore = { getPending: vi.fn(() => undefined), markPending: vi.fn(), clearPending: vi.fn() };
+
+      await syncMediaServer(client, { mediaServerType: JELLYFIN }, config({ api_key: "bad", libraries: ["Movies"] }), false, freshStore);
+
+      expect(freshStore.markPending).toHaveBeenCalledOnce();
+      expect(freshStore.clearPending).toHaveBeenCalledWith(freshStore.markPending.mock.calls[0]?.[0]);
+
+      client.updateJellyfinSettings.mockRejectedValueOnce(httpError(401));
+      const existingStore = { getPending: vi.fn(() => "older-conn"), markPending: vi.fn(), clearPending: vi.fn() };
+
+      await syncMediaServer(client, { mediaServerType: JELLYFIN }, config({ api_key: "bad", libraries: ["Movies"] }), false, existingStore);
+
+      expect(existingStore.markPending).toHaveBeenLastCalledWith("older-conn");
+      expect(existingStore.clearPending).not.toHaveBeenCalled();
     });
   });
 });
