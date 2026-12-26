@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { JellyfinLibrary } from "../__generated__/seerr/data-contracts";
 import { errorMessage, httpStatus } from "../clients/connection";
 import type { SeerrJellyfinSettings } from "../clients/seerr-client";
@@ -20,7 +21,16 @@ export type MediaServerClient = {
 const MEDIA_SERVER_TYPES: Record<number, string> = { 1: "plex", 2: "jellyfin", 3: "emby", 4: "not configured" };
 
 /** A change to these can point Seerr at another server or library set, so the stored library list may be stale. */
-const CONNECTION_FIELDS = new Set(["ip", "port", "useSsl", "urlBase", "apiKey"]);
+const CONNECTION_FIELDS = ["ip", "port", "useSsl", "urlBase", "apiKey"] as const;
+const CONNECTION_FIELD_SET = new Set<string>(CONNECTION_FIELDS);
+
+const connectionFingerprint = (current: SeerrJellyfinSettings, desired: Record<string, unknown>): string => {
+  const effective: Record<string, unknown> = {};
+  for (const field of CONNECTION_FIELDS) {
+    effective[field] = field in desired ? desired[field] : current[field];
+  }
+  return createHash("sha256").update(JSON.stringify(effective)).digest("hex");
+};
 
 const skipped = (error: string): SeerrFeatureResult => ({ entries: [], errors: [error] });
 
@@ -56,7 +66,8 @@ export async function syncMediaServer(
   }
 
   const desired = desiredSettings(config);
-  const fieldChanges = diffListed(await client.getJellyfinSettings(), desired);
+  const currentSettings = await client.getJellyfinSettings();
+  const fieldChanges = diffListed(currentSettings, desired);
   const settingsEntries: DiffEntry[] =
     fieldChanges.length > 0 ? [{ resourceType: "SeerrMediaServer", name: config.type, action: "update", fieldChanges }] : [];
 
@@ -71,8 +82,9 @@ export async function syncMediaServer(
 
   if (config.libraries === undefined) return { entries: settingsEntries, errors: [] };
 
-  const connectionChanged = fieldChanges.some((change) => CONNECTION_FIELDS.has(change.field));
-  const libraries = await syncLibraries(client, config, config.libraries, connectionChanged, dryRun, refreshState);
+  const connectionChanged = fieldChanges.some((change) => CONNECTION_FIELD_SET.has(change.field));
+  const connectionHash = connectionFingerprint(currentSettings, desired);
+  const libraries = await syncLibraries(client, config, config.libraries, connectionChanged, connectionHash, dryRun, refreshState);
   return { entries: [...settingsEntries, ...libraries.entries], errors: libraries.errors };
 }
 
@@ -101,31 +113,32 @@ async function syncLibraries(
   config: MediaServerConfig,
   wanted: string[],
   connectionChanged: boolean,
+  connectionHash: string,
   dryRun: boolean,
   refreshState: PendingRefreshStore,
 ): Promise<SeerrFeatureResult> {
-  const pending = refreshState.isPending();
+  const pending = refreshState.getPending();
 
   if (dryRun) {
     const libraries = await client.getJellyfinLibraries();
     const missing = missingNames(libraries, wanted);
     if (missing.length > 0) {
       logger.info(`media_server.libraries: ${missing.join(", ")} not known yet; a real run syncs libraries first.`);
-    } else if (connectionChanged || pending) {
+    } else if (connectionChanged || pending !== undefined) {
       logger.info("media_server.libraries: library sync is pending; a real run syncs libraries first.");
     }
     return { entries: libraryEntries(libraries, wanted), errors: [] };
   }
 
   let libraries: JellyfinLibrary[];
-  if (connectionChanged || pending) {
+  if (connectionChanged || pending !== undefined) {
     try {
       libraries = await client.syncJellyfinLibraries();
     } catch (error: unknown) {
-      refreshState.markPending();
+      refreshState.markPending(connectionHash);
       return skipped(librarySyncFailure(config, error));
     }
-    refreshState.clearPending();
+    refreshState.clearPending(connectionHash, pending);
   } else {
     libraries = await client.getJellyfinLibraries();
     if (missingNames(libraries, wanted).length > 0) {

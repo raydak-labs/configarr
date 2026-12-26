@@ -1,21 +1,21 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { logger } from "../logger";
 
 export type PendingRefreshStore = {
-  isPending(): boolean;
-  markPending(): void;
-  clearPending(): void;
+  getPending(): string | undefined;
+  markPending(connectionHash: string): void;
+  clearPending(connectionHash: string, previousPending?: string): void;
 };
 
 export const NOOP_PENDING_REFRESH_STORE: PendingRefreshStore = {
-  isPending: () => false,
+  getPending: () => undefined,
   markPending: () => undefined,
   clearPending: () => undefined,
 };
 
-const STATE_FILE_NAME = "seerr-media-server.json";
+const STATE_SUBDIR = "seerr-media-server";
 
 /** Normalize a Seerr base URL into a state key, stripping credentials, query, hash, and trailing slashes. */
 export function normalizeSeerrKey(baseUrl: string): string {
@@ -27,44 +27,45 @@ export function normalizeSeerrKey(baseUrl: string): string {
   }
 }
 
-type StateFile = Record<string, true>;
-
 const isErrno = (error: unknown, code: string): boolean =>
   typeof error === "object" && error !== null && "code" in error && error.code === code;
 
-function readState(filePath: string): { state: StateFile; corrupt: boolean } {
+function readMarker(filePath: string): { connection?: string; corrupt: boolean } {
   let raw: string;
   try {
     raw = readFileSync(filePath, "utf8");
   } catch (error: unknown) {
-    if (isErrno(error, "ENOENT")) return { state: {}, corrupt: false };
+    if (isErrno(error, "ENOENT")) return { corrupt: false };
     logger.warn(`Could not read Seerr pending-refresh state at ${filePath}: ${error instanceof Error ? error.message : String(error)}`);
-    return { state: {}, corrupt: false };
+    return { corrupt: false };
   }
 
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    if (
+      parsed === null ||
+      typeof parsed !== "object" ||
+      Array.isArray(parsed) ||
+      !("connection" in parsed) ||
+      typeof parsed.connection !== "string" ||
+      parsed.connection.length === 0
+    ) {
       logger.warn(`Ignoring invalid Seerr pending-refresh state at ${filePath}.`);
-      return { state: {}, corrupt: true };
+      return { corrupt: true };
     }
-    const state: StateFile = {};
-    for (const [key, value] of Object.entries(parsed)) {
-      if (value === true) state[key] = true;
-    }
-    return { state, corrupt: false };
+    return { connection: parsed.connection, corrupt: false };
   } catch {
     logger.warn(`Ignoring corrupt Seerr pending-refresh state at ${filePath}.`);
-    return { state: {}, corrupt: true };
+    return { corrupt: true };
   }
 }
 
-function writeStateAtomic(filePath: string, state: StateFile): void {
+function writeMarkerAtomic(filePath: string, connection: string): void {
   const dir = path.dirname(filePath);
   mkdirSync(dir, { recursive: true });
   const tempPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
   try {
-    writeFileSync(tempPath, `${JSON.stringify(state, null, 2)}\n`, "utf8");
+    writeFileSync(tempPath, `${JSON.stringify({ connection }, null, 2)}\n`, "utf8");
     renameSync(tempPath, filePath);
   } catch (error: unknown) {
     rmSync(tempPath, { force: true });
@@ -73,20 +74,18 @@ function writeStateAtomic(filePath: string, state: StateFile): void {
 }
 
 export function createPendingRefreshStore(stateDir: string, baseUrl: string): PendingRefreshStore {
-  const filePath = path.join(stateDir, STATE_FILE_NAME);
-  const key = normalizeSeerrKey(baseUrl);
+  const endpointHash = createHash("sha256").update(normalizeSeerrKey(baseUrl)).digest("hex");
+  const filePath = path.join(stateDir, STATE_SUBDIR, `${endpointHash}.json`);
 
   return {
-    isPending(): boolean {
-      return readState(filePath).state[key] === true;
+    getPending(): string | undefined {
+      return readMarker(filePath).connection;
     },
 
-    markPending(): void {
-      const { state } = readState(filePath);
-      if (state[key] === true) return;
-      state[key] = true;
+    markPending(connectionHash: string): void {
+      if (readMarker(filePath).connection === connectionHash) return;
       try {
-        writeStateAtomic(filePath, state);
+        writeMarkerAtomic(filePath, connectionHash);
       } catch (error: unknown) {
         logger.warn(
           `Could not persist Seerr pending-refresh state at ${filePath}: ${error instanceof Error ? error.message : String(error)}`,
@@ -94,16 +93,12 @@ export function createPendingRefreshStore(stateDir: string, baseUrl: string): Pe
       }
     },
 
-    clearPending(): void {
-      const { state, corrupt } = readState(filePath);
-      if (!corrupt && state[key] !== true) return;
-      delete state[key];
+    clearPending(connectionHash: string, previousPending?: string): void {
+      const { connection, corrupt } = readMarker(filePath);
+      if (!corrupt && connection === undefined) return;
+      if (!corrupt && connection !== connectionHash && (previousPending === undefined || connection !== previousPending)) return;
       try {
-        if (Object.keys(state).length === 0) {
-          rmSync(filePath, { force: true });
-        } else {
-          writeStateAtomic(filePath, state);
-        }
+        rmSync(filePath, { force: true });
       } catch (error: unknown) {
         logger.warn(
           `Could not clear Seerr pending-refresh state at ${filePath}: ${error instanceof Error ? error.message : String(error)}`,
