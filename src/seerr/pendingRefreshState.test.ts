@@ -36,7 +36,7 @@ describe("createPendingRefreshStore", () => {
   it("returns an empty list and creates nothing when no marker exists", () => {
     const store = createPendingRefreshStore(stateDir, "http://seerr:5055");
 
-    expect(store.listPending()).toEqual([]);
+    expect(store.listPending()).toEqual({ ok: true, ids: [] });
     expect(existsSync(stateDir)).toBe(false);
   });
 
@@ -46,11 +46,11 @@ describe("createPendingRefreshStore", () => {
     expect(marked.ok).toBe(true);
     if (!marked.ok) return;
 
-    expect(createPendingRefreshStore(stateDir, "http://seerr:5055").listPending()).toEqual([marked.id]);
+    expect(createPendingRefreshStore(stateDir, "http://seerr:5055").listPending()).toEqual({ ok: true, ids: [marked.id] });
 
     first.clearPending([marked.id]);
 
-    expect(createPendingRefreshStore(stateDir, "http://seerr:5055").listPending()).toEqual([]);
+    expect(createPendingRefreshStore(stateDir, "http://seerr:5055").listPending()).toEqual({ ok: true, ids: [] });
   });
 
   it("isolates markers across different Seerr endpoints", () => {
@@ -64,8 +64,8 @@ describe("createPendingRefreshStore", () => {
 
     main.clearPending([a.id]);
 
-    expect(main.listPending()).toEqual([]);
-    expect(secondary.listPending()).toEqual([b.id]);
+    expect(main.listPending()).toEqual({ ok: true, ids: [] });
+    expect(secondary.listPending()).toEqual({ ok: true, ids: [b.id] });
   });
 
   it("clears only the specified attempt IDs, preserving concurrent attempts for the same endpoint", () => {
@@ -77,21 +77,24 @@ describe("createPendingRefreshStore", () => {
 
     store.clearPending([attemptA.id]);
 
-    expect(store.listPending()).toEqual([attemptB.id]);
+    expect(store.listPending()).toEqual({ ok: true, ids: [attemptB.id] });
 
     store.clearPending([attemptB.id]);
-    expect(store.listPending()).toEqual([]);
+    expect(store.listPending()).toEqual({ ok: true, ids: [] });
   });
 
-  it("returns ok: false and warns when a parent path blocks state directory creation", () => {
+  it("returns ok: false and warns when a parent path blocks reading or writing state", () => {
     const blockingFile = path.join(root, "blocked");
     mkdirSync(root, { recursive: true });
     writeFileSync(blockingFile, "not a directory", "utf8");
 
     const store = createPendingRefreshStore(path.join(blockingFile, "state"), "http://seerr:5055");
-    const result = store.markPending();
+    const listed = store.listPending();
+    expect(listed.ok).toBe(false);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("Could not read"));
 
-    expect(result.ok).toBe(false);
+    const marked = store.markPending();
+    expect(marked.ok).toBe(false);
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("Could not persist"));
   });
 });

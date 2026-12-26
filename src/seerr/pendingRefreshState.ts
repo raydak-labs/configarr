@@ -1,18 +1,19 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, readdirSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { logger } from "../logger";
 
+export type ListPendingResult = { ok: true; ids: string[] } | { ok: false; error: string };
 export type MarkPendingResult = { ok: true; id: string } | { ok: false; error: string };
 
 export type PendingRefreshStore = {
-  listPending(): string[];
+  listPending(): ListPendingResult;
   markPending(): MarkPendingResult;
   clearPending(ids: readonly string[]): void;
 };
 
 export const NOOP_PENDING_REFRESH_STORE: PendingRefreshStore = {
-  listPending: () => [],
+  listPending: () => ({ ok: true, ids: [] }),
   markPending: () => ({ ok: true, id: "noop" }),
   clearPending: () => undefined,
 };
@@ -43,17 +44,17 @@ export function createPendingRefreshStore(stateDir: string, baseUrl: string): Pe
   const endpointDir = path.join(stateDir, STATE_SUBDIR, endpointHash);
 
   return {
-    listPending(): string[] {
+    listPending(): ListPendingResult {
       try {
-        return readdirSync(endpointDir)
+        const ids = readdirSync(endpointDir)
           .filter((name) => name.endsWith(MARKER_EXT))
           .map((name) => name.slice(0, -MARKER_EXT.length));
+        return { ok: true, ids };
       } catch (error: unknown) {
-        if (isErrno(error, "ENOENT")) return [];
-        logger.warn(
-          `Could not read Seerr pending-refresh state at ${endpointDir}: ${error instanceof Error ? error.message : String(error)}`,
-        );
-        return [];
+        if (isErrno(error, "ENOENT")) return { ok: true, ids: [] };
+        const message = error instanceof Error ? error.message : String(error);
+        logger.warn(`Could not read Seerr pending-refresh state at ${endpointDir}: ${message}`);
+        return { ok: false, error: message };
       }
     },
 
@@ -82,11 +83,6 @@ export function createPendingRefreshStore(stateDir: string, baseUrl: string): Pe
             `Could not clear Seerr pending-refresh state at ${markerPath}: ${error instanceof Error ? error.message : String(error)}`,
           );
         }
-      }
-      try {
-        rmdirSync(endpointDir);
-      } catch {
-        // Directory still holds newer markers or is already gone.
       }
     },
   };

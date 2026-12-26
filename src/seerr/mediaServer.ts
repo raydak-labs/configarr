@@ -61,7 +61,8 @@ export async function syncMediaServer(
     fieldChanges.length > 0 ? [{ resourceType: "SeerrMediaServer", name: config.type, action: "update", fieldChanges }] : [];
 
   const connectionChanged = fieldChanges.some((change) => CONNECTION_FIELDS.has(change.field));
-  const previousPending = config.libraries !== undefined ? refreshState.listPending() : [];
+  const pendingState = config.libraries !== undefined ? refreshState.listPending() : { ok: true as const, ids: [] };
+  const previousPending = pendingState.ok ? pendingState.ids : [];
   let attemptId: string | undefined;
 
   if (fieldChanges.length > 0 && !dryRun) {
@@ -88,7 +89,8 @@ export async function syncMediaServer(
   if (config.libraries === undefined) return { entries: settingsEntries, errors: [] };
 
   const pendingIds = attemptId !== undefined ? [...previousPending, attemptId] : previousPending;
-  const libraries = await syncLibraries(client, config, config.libraries, connectionChanged, pendingIds, dryRun, refreshState);
+  const forceRefresh = connectionChanged || !pendingState.ok || pendingIds.length > 0;
+  const libraries = await syncLibraries(client, config, config.libraries, forceRefresh, pendingIds, dryRun, refreshState);
   return { entries: [...settingsEntries, ...libraries.entries], errors: libraries.errors };
 }
 
@@ -116,7 +118,7 @@ async function syncLibraries(
   client: MediaServerClient,
   config: MediaServerConfig,
   wanted: string[],
-  connectionChanged: boolean,
+  forceRefresh: boolean,
   pendingIds: readonly string[],
   dryRun: boolean,
   refreshState: PendingRefreshStore,
@@ -126,19 +128,20 @@ async function syncLibraries(
     const missing = missingNames(libraries, wanted);
     if (missing.length > 0) {
       logger.info(`media_server.libraries: ${missing.join(", ")} not known yet; a real run syncs libraries first.`);
-    } else if (connectionChanged || pendingIds.length > 0) {
+    } else if (forceRefresh) {
       logger.info("media_server.libraries: library sync is pending; a real run syncs libraries first.");
     }
     return { entries: libraryEntries(libraries, wanted), errors: [] };
   }
 
   let libraries: JellyfinLibrary[];
-  if (connectionChanged || pendingIds.length > 0) {
+  if (forceRefresh) {
     try {
       libraries = await client.syncJellyfinLibraries();
     } catch (error: unknown) {
-      if (pendingIds.length === 0) refreshState.markPending();
-      return skipped(librarySyncFailure(config, error));
+      const marked = refreshState.markPending();
+      const failure = librarySyncFailure(config, error);
+      return skipped(marked.ok ? failure : `${failure} Pending refresh state could not be persisted: ${marked.error}.`);
     }
     refreshState.clearPending(pendingIds);
   } else {
