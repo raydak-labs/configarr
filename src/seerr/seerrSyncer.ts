@@ -3,13 +3,14 @@ import { getClient } from "../clients/client";
 import { errorMessage, httpStatus } from "../clients/connection";
 import { DiffCollector } from "../diffReport/diffCollector";
 import type { InstanceRunResult } from "../diffReport/diffReport.types";
-import { getEnvs } from "../env";
+import { getEnvs, getStateDir } from "../env";
 import { logger } from "../logger";
 import type { InputConfigSeerrInstance } from "../types/config.types";
 import { syncRadarrServers, syncSonarrServers } from "./arrServers";
 import { syncMainSettings } from "./mainSettings";
 import { syncMediaServer } from "./mediaServer";
 import { syncNotifications } from "./notifications";
+import { createPendingRefreshStore } from "./pendingRefreshState";
 import type { SeerrFeatureResult } from "./seerrDiff";
 
 const NOT_SET_UP = "Seerr must be set up before configarr can manage it (no admin user yet, or api_key is wrong).";
@@ -60,7 +61,10 @@ export class SeerrSyncer {
     if (main_settings) await add("main_settings", () => syncMainSettings(client, main, main_settings, dryRun));
     if (radarr_servers) await add("radarr_servers", () => syncRadarrServers(client.radarrServers(), radarr_servers, dryRun));
     if (sonarr_servers) await add("sonarr_servers", () => syncSonarrServers(client.sonarrServers(), sonarr_servers, dryRun));
-    if (media_server) await add("media_server", () => syncMediaServer(client, main, media_server, dryRun));
+    if (media_server) {
+      const refreshState = createPendingRefreshStore(getStateDir(), instance.base_url);
+      await add("media_server", () => syncMediaServer(client, main, media_server, dryRun, refreshState));
+    }
     if (notifications) await add("notifications", () => syncNotifications(client, notifications, dryRun));
 
     return result(errors);

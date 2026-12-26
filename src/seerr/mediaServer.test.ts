@@ -219,12 +219,18 @@ describe("syncMediaServer", () => {
     });
 
     it("reports a failed sync, such as Seerr's 500 for a server with zero libraries", async () => {
+      const store = {
+        listPending: vi.fn(() => ({ ok: true as const, ids: [] })),
+        markPending: vi.fn(() => ({ ok: true as const, id: "m1" })),
+        clearPending: vi.fn(),
+      };
       client.getJellyfinLibraries.mockResolvedValue([]);
       client.syncJellyfinLibraries.mockRejectedValue(httpError(500));
 
-      const result = await run({ libraries: ["Movies"] });
+      const result = await syncMediaServer(client, { mediaServerType: JELLYFIN }, config({ libraries: ["Movies"] }), false, store);
 
       expect(client.updateJellyfinLibrary).not.toHaveBeenCalled();
+      expect(store.markPending).not.toHaveBeenCalled();
       expect(result.errors).toEqual([
         "media_server.libraries: Seerr's library sync failed (HTTP 500; Seerr answers 500 when jellyfin has no libraries); libraries skipped.",
       ]);
@@ -252,6 +258,203 @@ describe("syncMediaServer", () => {
 
       expect(result.entries).toEqual([expect.objectContaining({ resourceType: "SeerrMediaServer" })]);
       expect(result.errors).toHaveLength(1);
+    });
+
+    it("keeps the library refresh pending after a failed connection-change sync and retries on the next run", async () => {
+      const pending = new Set<string>();
+      let seq = 0;
+      const store = {
+        listPending: vi.fn(() => ({ ok: true as const, ids: [...pending] })),
+        markPending: vi.fn(() => {
+          const id = `attempt-${++seq}`;
+          pending.add(id);
+          return { ok: true as const, id };
+        }),
+        clearPending: vi.fn((ids: readonly string[]) => {
+          for (const id of ids) pending.delete(id);
+        }),
+      };
+
+      // Run 1: connection changes, marker is persisted before settings POST, library sync fails.
+      client.syncJellyfinLibraries.mockRejectedValueOnce(httpError(500));
+      const first = await syncMediaServer(
+        client,
+        { mediaServerType: JELLYFIN },
+        config({ api_key: "new-key", libraries: ["Movies"] }),
+        false,
+        store,
+      );
+
+      expect(first.entries).toEqual([expect.objectContaining({ resourceType: "SeerrMediaServer" })]);
+      expect(first.errors).toEqual([expect.stringContaining("library sync failed")]);
+      expect(client.getJellyfinLibraries).not.toHaveBeenCalled();
+      expect(store.markPending).toHaveBeenCalledTimes(2);
+      expect(store.markPending.mock.invocationCallOrder[0]).toBeLessThan(
+        client.updateJellyfinSettings.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
+      );
+      expect(store.clearPending).not.toHaveBeenCalled();
+
+      // Run 2: identical settings (no connection change), cached names already match, but pending refresh forces sync.
+      client.getJellyfinSettings.mockResolvedValueOnce({ ...current, apiKey: "new-key" });
+      const serverBLibraries = [
+        { id: "b-movies", name: "Movies", enabled: false },
+        { id: "b-shows", name: "Shows", enabled: false },
+      ];
+      client.syncJellyfinLibraries.mockResolvedValueOnce(serverBLibraries);
+      const second = await syncMediaServer(
+        client,
+        { mediaServerType: JELLYFIN },
+        config({ api_key: "new-key", libraries: ["Movies"] }),
+        false,
+        store,
+      );
+
+      expect(client.syncJellyfinLibraries).toHaveBeenCalledTimes(2);
+      expect(client.updateJellyfinLibrary).toHaveBeenCalledWith("b-movies", true);
+      expect(store.clearPending).toHaveBeenCalledWith(["attempt-1", "attempt-2"]);
+      expect(second.errors).toEqual([]);
+
+      // Run 3: unchanged run after successful sync does not contact the media server.
+      client.getJellyfinSettings.mockResolvedValueOnce({ ...current, apiKey: "new-key" });
+      client.getJellyfinLibraries.mockResolvedValueOnce([
+        { id: "b-movies", name: "Movies", enabled: true },
+        { id: "b-shows", name: "Shows", enabled: false },
+      ]);
+      const third = await syncMediaServer(
+        client,
+        { mediaServerType: JELLYFIN },
+        config({ api_key: "new-key", libraries: ["Movies"] }),
+        false,
+        store,
+      );
+
+      expect(client.syncJellyfinLibraries).toHaveBeenCalledTimes(2);
+      expect(client.updateJellyfinLibrary).toHaveBeenCalledTimes(1);
+      expect(third).toEqual({ entries: [], errors: [] });
+    });
+
+    it("clears a pending refresh as soon as library sync succeeds, even if a listed library is still missing", async () => {
+      const store = {
+        listPending: vi.fn(() => ({ ok: true as const, ids: ["attempt-1"] })),
+        markPending: vi.fn(() => ({ ok: true as const, id: "attempt-2" })),
+        clearPending: vi.fn(),
+      };
+
+      const result = await syncMediaServer(client, { mediaServerType: JELLYFIN }, config({ libraries: ["Anime"] }), false, store);
+
+      expect(client.syncJellyfinLibraries).toHaveBeenCalledOnce();
+      expect(store.clearPending).toHaveBeenCalledWith(["attempt-1"]);
+      expect(result.errors).toEqual([expect.stringContaining("no library named 'Anime'")]);
+    });
+
+    it("does not clear or mutate a pending refresh on a dry run, and logs that a sync is pending", async () => {
+      const store = {
+        listPending: vi.fn(() => ({ ok: true as const, ids: ["attempt-1"] })),
+        markPending: vi.fn(() => ({ ok: true as const, id: "attempt-2" })),
+        clearPending: vi.fn(),
+      };
+
+      const result = await syncMediaServer(client, { mediaServerType: JELLYFIN }, config({ libraries: ["Movies"] }), true, store);
+
+      expect(result).toEqual({ entries: [], errors: [] });
+      expect(client.syncJellyfinLibraries).not.toHaveBeenCalled();
+      expect(store.markPending).not.toHaveBeenCalled();
+      expect(store.clearPending).not.toHaveBeenCalled();
+      expect(logger.info).toHaveBeenCalledWith("media_server.libraries: library sync is pending; a real run syncs libraries first.");
+    });
+
+    it("does not touch the pending store when libraries is omitted", async () => {
+      const store = {
+        listPending: vi.fn(() => ({ ok: true as const, ids: [] })),
+        markPending: vi.fn(() => ({ ok: true as const, id: "attempt-1" })),
+        clearPending: vi.fn(),
+      };
+
+      await syncMediaServer(client, { mediaServerType: JELLYFIN }, config({ api_key: "new-key" }), false, store);
+
+      expect(store.listPending).not.toHaveBeenCalled();
+      expect(store.markPending).not.toHaveBeenCalled();
+      expect(store.clearPending).not.toHaveBeenCalled();
+    });
+
+    it("forces a library refresh when pending state cannot be read", async () => {
+      const store = {
+        listPending: vi.fn(() => ({ ok: false as const, error: "EACCES: permission denied" })),
+        markPending: vi.fn(() => ({ ok: true as const, id: "attempt-1" })),
+        clearPending: vi.fn(),
+      };
+
+      const result = await syncMediaServer(client, { mediaServerType: JELLYFIN }, config({ libraries: ["Movies"] }), false, store);
+
+      expect(client.syncJellyfinLibraries).toHaveBeenCalledOnce();
+      expect(result.errors).toEqual([]);
+    });
+
+    it("stops before updateJellyfinSettings when the pending marker cannot be persisted", async () => {
+      const store = {
+        listPending: vi.fn(() => ({ ok: true as const, ids: [] })),
+        markPending: vi.fn(() => ({ ok: false as const, error: "EROFS: read-only file system" })),
+        clearPending: vi.fn(),
+      };
+
+      const result = await syncMediaServer(
+        client,
+        { mediaServerType: JELLYFIN },
+        config({ api_key: "new-key", libraries: ["Movies"] }),
+        false,
+        store,
+      );
+
+      expect(client.updateJellyfinSettings).not.toHaveBeenCalled();
+      expect(result.entries).toEqual([]);
+      expect(result.errors).toEqual([expect.stringContaining("could not persist pending library refresh state")]);
+    });
+
+    it("rolls back only this attempt's marker on a 4xx rejection, and keeps it on ambiguous errors", async () => {
+      client.updateJellyfinSettings.mockRejectedValueOnce(httpError(401));
+      const rejectedStore = {
+        listPending: vi.fn(() => ({ ok: true as const, ids: ["older-attempt"] })),
+        markPending: vi.fn(() => ({ ok: true as const, id: "this-attempt" })),
+        clearPending: vi.fn(),
+      };
+
+      await syncMediaServer(client, { mediaServerType: JELLYFIN }, config({ api_key: "bad", libraries: ["Movies"] }), false, rejectedStore);
+
+      expect(rejectedStore.clearPending).toHaveBeenCalledWith(["this-attempt"]);
+
+      client.updateJellyfinSettings.mockRejectedValueOnce(new Error("Request timed out"));
+      const timeoutStore = {
+        listPending: vi.fn(() => ({ ok: true as const, ids: [] })),
+        markPending: vi.fn(() => ({ ok: true as const, id: "timeout-attempt" })),
+        clearPending: vi.fn(),
+      };
+
+      await syncMediaServer(
+        client,
+        { mediaServerType: JELLYFIN },
+        config({ api_key: "new-key", libraries: ["Movies"] }),
+        false,
+        timeoutStore,
+      );
+
+      expect(timeoutStore.clearPending).not.toHaveBeenCalled();
+
+      client.updateJellyfinSettings.mockRejectedValueOnce(httpError(502));
+      const serverErrorStore = {
+        listPending: vi.fn(() => ({ ok: true as const, ids: [] })),
+        markPending: vi.fn(() => ({ ok: true as const, id: "502-attempt" })),
+        clearPending: vi.fn(),
+      };
+
+      await syncMediaServer(
+        client,
+        { mediaServerType: JELLYFIN },
+        config({ api_key: "new-key", libraries: ["Movies"] }),
+        false,
+        serverErrorStore,
+      );
+
+      expect(serverErrorStore.clearPending).not.toHaveBeenCalled();
     });
   });
 });

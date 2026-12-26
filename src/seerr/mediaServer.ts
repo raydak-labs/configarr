@@ -4,6 +4,7 @@ import type { SeerrJellyfinSettings } from "../clients/seerr-client";
 import type { DiffEntry } from "../diffReport/diffReport.types";
 import { logger } from "../logger";
 import type { MediaServerConfig } from "./mediaServer.types";
+import { NOOP_PENDING_REFRESH_STORE, type PendingRefreshStore } from "./pendingRefreshState";
 import { diffListed, type SeerrFeatureResult } from "./seerrDiff";
 import { splitUrl } from "./url";
 
@@ -47,6 +48,7 @@ export async function syncMediaServer(
   main: { mediaServerType?: number },
   config: MediaServerConfig,
   dryRun: boolean,
+  refreshState: PendingRefreshStore = NOOP_PENDING_REFRESH_STORE,
 ): Promise<SeerrFeatureResult> {
   const actual = MEDIA_SERVER_TYPES[main.mediaServerType ?? 4] ?? `type ${main.mediaServerType}`;
   if (actual !== config.type) {
@@ -58,10 +60,27 @@ export async function syncMediaServer(
   const settingsEntries: DiffEntry[] =
     fieldChanges.length > 0 ? [{ resourceType: "SeerrMediaServer", name: config.type, action: "update", fieldChanges }] : [];
 
+  const connectionChanged = fieldChanges.some((change) => CONNECTION_FIELDS.has(change.field));
+  const pendingState = config.libraries !== undefined ? refreshState.listPending() : { ok: true as const, ids: [] };
+  const previousPending = pendingState.ok ? pendingState.ids : [];
+  let attemptId: string | undefined;
+
   if (fieldChanges.length > 0 && !dryRun) {
+    if (connectionChanged && config.libraries !== undefined) {
+      const marked = refreshState.markPending();
+      if (!marked.ok) {
+        return skipped(`media_server: could not persist pending library refresh state (${marked.error}); settings update skipped.`);
+      }
+      attemptId = marked.id;
+    }
     try {
       await client.updateJellyfinSettings(desired);
     } catch (error: unknown) {
+      // Only roll back this attempt's marker on a definite 4xx rejection; timeouts and 5xx may have committed on Seerr.
+      const status = httpStatus(error);
+      if (attemptId !== undefined && status !== undefined && status >= 400 && status < 500) {
+        refreshState.clearPending([attemptId]);
+      }
       // Seerr passes the media server's status through, so a 401 here is Jellyfin's, not Seerr's (the GET above passed).
       return skipped(liveTestFailure(config, error));
     }
@@ -69,8 +88,9 @@ export async function syncMediaServer(
 
   if (config.libraries === undefined) return { entries: settingsEntries, errors: [] };
 
-  const connectionChanged = fieldChanges.some((change) => CONNECTION_FIELDS.has(change.field));
-  const libraries = await syncLibraries(client, config, config.libraries, connectionChanged, dryRun);
+  const pendingIds = attemptId !== undefined ? [...previousPending, attemptId] : previousPending;
+  const forceRefresh = connectionChanged || !pendingState.ok || pendingIds.length > 0;
+  const libraries = await syncLibraries(client, config, config.libraries, forceRefresh, pendingIds, dryRun, refreshState);
   return { entries: [...settingsEntries, ...libraries.entries], errors: libraries.errors };
 }
 
@@ -91,28 +111,47 @@ const missingNames = (libraries: JellyfinLibrary[], wanted: string[]): string[] 
 
 /**
  * `PUT /library/{id}` works without the media server, `POST /library/sync` does not, so the sync
- * runs only when the stored list may be stale: a listed name is missing or the connection changed.
+ * runs only when the stored list may be stale: a listed name is missing, the connection changed,
+ * or an earlier connection-change sync failed and is still pending.
  */
 async function syncLibraries(
   client: MediaServerClient,
   config: MediaServerConfig,
   wanted: string[],
-  connectionChanged: boolean,
+  forceRefresh: boolean,
+  pendingIds: readonly string[],
   dryRun: boolean,
+  refreshState: PendingRefreshStore,
 ): Promise<SeerrFeatureResult> {
-  let libraries = await client.getJellyfinLibraries();
-
   if (dryRun) {
+    const libraries = await client.getJellyfinLibraries();
     const missing = missingNames(libraries, wanted);
-    if (missing.length > 0) logger.info(`media_server.libraries: ${missing.join(", ")} not known yet; a real run syncs libraries first.`);
+    if (missing.length > 0) {
+      logger.info(`media_server.libraries: ${missing.join(", ")} not known yet; a real run syncs libraries first.`);
+    } else if (forceRefresh) {
+      logger.info("media_server.libraries: library sync is pending; a real run syncs libraries first.");
+    }
     return { entries: libraryEntries(libraries, wanted), errors: [] };
   }
 
-  if (connectionChanged || missingNames(libraries, wanted).length > 0) {
+  let libraries: JellyfinLibrary[];
+  if (forceRefresh) {
     try {
       libraries = await client.syncJellyfinLibraries();
     } catch (error: unknown) {
-      return skipped(librarySyncFailure(config, error));
+      const marked = refreshState.markPending();
+      const failure = librarySyncFailure(config, error);
+      return skipped(marked.ok ? failure : `${failure} Pending refresh state could not be persisted: ${marked.error}.`);
+    }
+    refreshState.clearPending(pendingIds);
+  } else {
+    libraries = await client.getJellyfinLibraries();
+    if (missingNames(libraries, wanted).length > 0) {
+      try {
+        libraries = await client.syncJellyfinLibraries();
+      } catch (error: unknown) {
+        return skipped(librarySyncFailure(config, error));
+      }
     }
   }
 

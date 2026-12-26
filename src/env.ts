@@ -68,6 +68,8 @@ export const getHelpers = () => {
   };
 };
 
+export const getStateDir = () => path.join(getEnvs().ROOT_PATH, "state");
+
 export const getBuildInfo = () => ({
   version: getEnvs().CONFIGARR_VERSION,
   buildTime: BUILD_TIME,

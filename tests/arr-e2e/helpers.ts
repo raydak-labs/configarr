@@ -124,6 +124,30 @@ export async function takeJellyfinStubRequests(): Promise<JellyfinStubRequest[]>
   return (await res.json()) as JellyfinStubRequest[];
 }
 
+export type JellyfinStubConfig = {
+  token?: string;
+  systemInfo?: { Id: string; ServerName: string; Version: string };
+  mediaFolders?: {
+    Items: Array<{ Id: string; Name: string; Type: string; CollectionType: string }>;
+    TotalRecordCount: number;
+  };
+  failMediaFolders?: boolean;
+};
+
+export async function configureJellyfinStub(config: JellyfinStubConfig): Promise<void> {
+  const res = await fetch(`${jellyfinStubConnection().baseUrl}/__config`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(config),
+  });
+  if (!res.ok) throw new Error(`Jellyfin stub config update returned ${res.status}`);
+}
+
+export async function resetJellyfinStub(): Promise<void> {
+  const res = await fetch(`${jellyfinStubConnection().baseUrl}/__config`, { method: "DELETE" });
+  if (!res.ok) throw new Error(`Jellyfin stub config reset returned ${res.status}`);
+}
+
 export function createProwlarrClient(): ProwlarrClient {
   const { baseUrl, apiKey } = arrConnection("PROWLARR");
   return new ProwlarrClient(baseUrl, apiKey);

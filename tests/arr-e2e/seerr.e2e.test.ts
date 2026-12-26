@@ -19,11 +19,13 @@ import {
   assertDiffUpToDate,
   assertNoErrorLogs,
   assertPipelineSucceeded,
+  configureJellyfinStub,
   createSeerrClient,
   findNamed,
   type JellyfinStubRequest,
   jellyfinStubConnection,
   nonE2eNames,
+  resetJellyfinStub,
   syncConfig,
   takeJellyfinStubRequests,
   teardown,
@@ -121,6 +123,7 @@ describe("seerr media server", () => {
     originalJellyfin = await client.getJellyfinSettings();
     await client.updateMainSettings({ mediaServerType: JELLYFIN });
     // Start apart from `created`, so a rerun after an interrupted create still writes.
+    await resetJellyfinStub();
     const { hostname, port, useSsl, baseUrl } = splitUrl(stub.seerrUrl);
     await client.updateJellyfinSettings({
       ip: hostname,
@@ -130,6 +133,7 @@ describe("seerr media server", () => {
       apiKey: stub.token,
       externalHostname: "https://jellyfin-e2e-seed.example.com",
     });
+    await client.syncJellyfinLibraries();
     await takeJellyfinStubRequests();
   });
 
@@ -197,6 +201,70 @@ describe("seerr media server", () => {
     expect(result.stdout + result.stderr).toContain("Jellyfin rejected api_key");
     expect(await takeJellyfinStubRequests()).toEqual([{ method: "GET", path: "/System/Info", authorized: false }]);
     expect(await client.getJellyfinSettings()).toEqual(before);
+  });
+
+  test("retries a failed library sync after a connection change, then stays read-only on an unchanged run", async () => {
+    const tokenB = `${stub.token}-server-b`;
+    const serverBFolders = {
+      Items: [
+        { Id: "e2e-movies-b", Name: "E2E Movies", Type: "CollectionFolder", CollectionType: "movies" },
+        { Id: "e2e-shows-b", Name: "E2E Shows", Type: "CollectionFolder", CollectionType: "tvshows" },
+      ],
+      TotalRecordCount: 2,
+    };
+
+    try {
+      // Establish server A's libraries in Seerr (E2E Movies has ID e2e-movies).
+      const initial = await syncConfig(seerrConfig(created));
+      assertPipelineSucceeded(initial.result, ["SEERR"]);
+      expect(await client.getJellyfinLibraries()).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: "e2e-movies", name: "E2E Movies", enabled: true })]),
+      );
+      await takeJellyfinStubRequests();
+
+      // Switch the stub to server B (same library names, new IDs) and make /Library/MediaFolders fail.
+      await configureJellyfinStub({
+        token: tokenB,
+        systemInfo: { Id: "e2e-jellyfin-stub-b", ServerName: "E2E Jellyfin B", Version: "10.10.7" },
+        mediaFolders: serverBFolders,
+        failMediaFolders: true,
+      });
+
+      const serverBConfig = seerrConfig(
+        mediaServer({ api_key: tokenB, external_url: "https://jellyfin-e2e.example.com", libraries: ["E2E Movies"] }),
+      );
+      const failedSync = await syncConfig(serverBConfig, initial.workspace);
+      expect(failedSync.result.exitCode).not.toBe(0);
+      expect(failedSync.result.stdout + failedSync.result.stderr).toContain("library sync failed");
+      // Seerr saved the new connection, but kept server A's stale library IDs.
+      expect(await client.getJellyfinSettings()).toMatchObject({ apiKey: tokenB, serverId: "e2e-jellyfin-stub-b" });
+      expect(await client.getJellyfinLibraries()).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: "e2e-movies", name: "E2E Movies", enabled: true })]),
+      );
+      await takeJellyfinStubRequests();
+
+      // Allow /Library/MediaFolders to succeed and rerun the exact same config.
+      await configureJellyfinStub({ failMediaFolders: false });
+      const retry = await syncConfig(serverBConfig, initial.workspace);
+      assertPipelineSucceeded(retry.result, ["SEERR"]);
+      assertNoErrorLogs(retry.result);
+      expect(paths(await takeJellyfinStubRequests())).toEqual(["GET /Library/MediaFolders"]);
+      expect(await client.getJellyfinLibraries()).toEqual([
+        expect.objectContaining({ id: "e2e-movies-b", name: "E2E Movies", enabled: true }),
+        expect.objectContaining({ id: "e2e-shows-b", name: "E2E Shows", enabled: false }),
+      ]);
+
+      // An unchanged run after the successful refresh does not contact the media server.
+      const idempotent = await syncConfig(serverBConfig, initial.workspace);
+      assertDiffUpToDate(idempotent.result, ["SEERR"]);
+      expect(await takeJellyfinStubRequests()).toEqual([]);
+    } finally {
+      await resetJellyfinStub();
+      const { hostname, port, useSsl, baseUrl } = splitUrl(stub.seerrUrl);
+      await client.updateJellyfinSettings({ ip: hostname, port, useSsl, urlBase: baseUrl, apiKey: stub.token });
+      await client.syncJellyfinLibraries();
+      await takeJellyfinStubRequests();
+    }
   });
 });
 
