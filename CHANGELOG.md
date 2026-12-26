@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.44.3](https://github.com/raydak-labs/configarr/compare/v1.44.2...v1.44.3) (2026-12-25)
+
+
+### Bug Fixes
+
+* show all planned changes and the cause of load errors ([#697](https://github.com/raydak-labs/configarr/issues/697)) (@BlackDark) ([75969a1](https://github.com/raydak-labs/configarr/commit/75969a15ca6b6fe509bc5c6b1612934e4fb37713))
+
+
+### (internal) Refactorings
+
+* remove dead code, duplicated branches and redundant tests ([#695](https://github.com/raydak-labs/configarr/issues/695)) (@BlackDark) ([cee582f](https://github.com/raydak-labs/configarr/commit/cee582fe01c8ecb90208f66545d21d4a85045ccd))
+
 ## [1.44.2](https://github.com/raydak-labs/configarr/compare/v1.44.1...v1.44.2) (2026-12-24)
 
 
