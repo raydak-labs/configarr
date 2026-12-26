@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,128 +22,76 @@ describe("normalizeSeerrKey", () => {
 describe("createPendingRefreshStore", () => {
   let root: string;
   let stateDir: string;
-  let markerDir: string;
 
   beforeEach(() => {
     vi.clearAllMocks();
     root = mkdtempSync(path.join(tmpdir(), "configarr-seerr-state-"));
     stateDir = path.join(root, "state");
-    markerDir = path.join(stateDir, "seerr-media-server");
   });
 
   afterEach(() => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  const markerFiles = () => (existsSync(markerDir) ? readdirSync(markerDir) : []);
-
-  it("returns undefined and creates nothing when no marker exists", () => {
+  it("returns an empty list and creates nothing when no marker exists", () => {
     const store = createPendingRefreshStore(stateDir, "http://seerr:5055");
 
-    expect(store.getPending()).toBeUndefined();
+    expect(store.listPending()).toEqual([]);
     expect(existsSync(stateDir)).toBe(false);
   });
 
-  it("persists a pending connection hash across store instances and deletes the file when cleared", () => {
+  it("persists a pending marker across store instances and removes it when cleared", () => {
     const first = createPendingRefreshStore(stateDir, "http://seerr:5055/");
-    first.markPending("conn-a");
+    const marked = first.markPending();
+    expect(marked.ok).toBe(true);
+    if (!marked.ok) return;
 
-    expect(markerFiles()).toHaveLength(1);
-    expect(createPendingRefreshStore(stateDir, "http://seerr:5055").getPending()).toBe("conn-a");
+    expect(createPendingRefreshStore(stateDir, "http://seerr:5055").listPending()).toEqual([marked.id]);
 
-    first.clearPending("conn-a");
+    first.clearPending([marked.id]);
 
-    expect(markerFiles()).toEqual([]);
-    expect(createPendingRefreshStore(stateDir, "http://seerr:5055").getPending()).toBeUndefined();
+    expect(createPendingRefreshStore(stateDir, "http://seerr:5055").listPending()).toEqual([]);
   });
 
-  it("stores independent marker files per Seerr endpoint", () => {
+  it("isolates markers across different Seerr endpoints", () => {
     const main = createPendingRefreshStore(stateDir, "http://seerr-a:5055");
     const secondary = createPendingRefreshStore(stateDir, "http://seerr-b:5055");
 
-    main.markPending("conn-a");
-    secondary.markPending("conn-b");
+    const a = main.markPending();
+    const b = secondary.markPending();
+    expect(a.ok && b.ok).toBe(true);
+    if (!a.ok || !b.ok) return;
 
-    expect(markerFiles()).toHaveLength(2);
-    expect(main.getPending()).toBe("conn-a");
-    expect(secondary.getPending()).toBe("conn-b");
+    main.clearPending([a.id]);
 
-    main.clearPending("conn-a");
-
-    expect(main.getPending()).toBeUndefined();
-    expect(secondary.getPending()).toBe("conn-b");
-    expect(markerFiles()).toHaveLength(1);
-
-    secondary.clearPending("conn-b");
-    expect(markerFiles()).toEqual([]);
+    expect(main.listPending()).toEqual([]);
+    expect(secondary.listPending()).toEqual([b.id]);
   });
 
-  it("does not clear a newer connection's pending marker when an earlier refresh finishes", () => {
+  it("clears only the specified attempt IDs, preserving concurrent attempts for the same endpoint", () => {
     const store = createPendingRefreshStore(stateDir, "http://seerr:5055");
-    store.markPending("conn-b");
+    const attemptA = store.markPending();
+    const attemptB = store.markPending();
+    expect(attemptA.ok && attemptB.ok).toBe(true);
+    if (!attemptA.ok || !attemptB.ok) return;
 
-    store.clearPending("conn-a");
-    expect(store.getPending()).toBe("conn-b");
+    store.clearPending([attemptA.id]);
 
-    // Sequential upgrade from conn-b to conn-c clears conn-b when previousPending is passed.
-    store.clearPending("conn-c", "conn-b");
-    expect(store.getPending()).toBeUndefined();
+    expect(store.listPending()).toEqual([attemptB.id]);
+
+    store.clearPending([attemptB.id]);
+    expect(store.listPending()).toEqual([]);
   });
 
-  it("warns and treats corrupt or invalid marker files as not pending, then recovers on write", () => {
-    const store = createPendingRefreshStore(stateDir, "http://seerr:5055");
-    store.markPending("conn-a");
-    const [markerName] = markerFiles();
-    expect(markerName).toBeDefined();
-    const markerFile = path.join(markerDir, String(markerName));
-
-    writeFileSync(markerFile, "{not json", "utf8");
-    expect(store.getPending()).toBeUndefined();
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("corrupt"));
-
-    writeFileSync(markerFile, "[]", "utf8");
-    expect(store.getPending()).toBeUndefined();
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("invalid"));
-
-    store.markPending("conn-b");
-    expect(store.getPending()).toBe("conn-b");
-    expect(JSON.parse(readFileSync(markerFile, "utf8"))).toEqual({ connection: "conn-b" });
-  });
-
-  it("removes a corrupt marker file when clearPending runs", () => {
-    const store = createPendingRefreshStore(stateDir, "http://seerr:5055");
-    store.markPending("conn-a");
-    const [markerName] = markerFiles();
-    expect(markerName).toBeDefined();
-    writeFileSync(path.join(markerDir, String(markerName)), "{not json", "utf8");
-
-    store.clearPending("conn-a");
-
-    expect(markerFiles()).toEqual([]);
-  });
-
-  it("warns instead of throwing when a parent path blocks state directory creation", () => {
+  it("returns ok: false and warns when a parent path blocks state directory creation", () => {
     const blockingFile = path.join(root, "blocked");
     mkdirSync(root, { recursive: true });
     writeFileSync(blockingFile, "not a directory", "utf8");
 
     const store = createPendingRefreshStore(path.join(blockingFile, "state"), "http://seerr:5055");
-    expect(() => store.markPending("conn-a")).not.toThrow();
+    const result = store.markPending();
+
+    expect(result.ok).toBe(false);
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("Could not persist"));
-  });
-
-  it("reclaims a stale lock file and leaves no lock files behind", () => {
-    const store = createPendingRefreshStore(stateDir, "http://seerr:5055");
-    store.markPending("conn-a");
-    const [markerName] = markerFiles();
-    expect(markerName).toBeDefined();
-    const lockFile = path.join(markerDir, `${String(markerName)}.lock`);
-    writeFileSync(lockFile, "", "utf8");
-    const past = new Date(Date.now() - 60_000);
-    utimesSync(lockFile, past, past);
-
-    store.clearPending("conn-a");
-
-    expect(markerFiles()).toEqual([]);
   });
 });
