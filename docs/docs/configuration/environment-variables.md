@@ -39,5 +39,5 @@ To use these environment variables, set them in your shell or include them in yo
 
 ## Examples
 
-- For example you change the default path for all configs, repos with the `ROOT_PATH` variables.
+- For example you change the default path for all configs, repos, and runtime state with the `ROOT_PATH` variable.
   As default it would store them inside the application directory (in the container this is `/app`)
