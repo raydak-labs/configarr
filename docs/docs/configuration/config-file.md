@@ -1137,12 +1137,16 @@ radarr:
   movies:
     # (experimental) since v1.39.0
     import_lists:
+      config:
+        list_sync_level: removeAndKeep # disabled | logOnly | keepAndUnmonitor | removeAndKeep | removeAndDelete
       data:
         - name: IMDb watchlist
           type: IMDbListImport
           enabled: false
           enable_auto: false
           search_on_add: false
+          monitor: movieOnly # movieOnly | movieAndCollection | none
+          minimum_availability: released # tba | announced | inCinemas | released
           quality_profile: HD Bluray + WEB
           root_folder: /movies
           tags: [watchlist]
@@ -1151,11 +1155,42 @@ radarr:
       delete_unmanaged:
         enabled: false
         ignore: []
+
+sonarr:
+  series:
+    # (experimental) since v1.39.0
+    import_lists:
+      config:
+        list_sync_level: keepAndTag # disabled | logOnly | keepAndUnmonitor | keepAndTag
+        list_sync_tag: removed-from-list # tag label, numeric ID, or null to clear
+      data:
+        - name: My series list
+          type: CustomImport
+          enable_auto: false
+          search_on_add: true
+          should_monitor: future # all | future | missing | existing | firstSeason | lastSeason | pilot | recent | monitorSpecials | unmonitorSpecials | none
+          monitor_new_items: none # all | none
+          series_type: standard # standard | daily | anime
+          season_folder: true
+          language: English # Sonarr v5 only
+          quality_profile: WEB-1080p
+          root_folder: /tv
+          fields:
+            base_url: https://example.com/list
 ```
 
-Use the implementation name supplied by the server as `type`. New lists need a quality profile and root folder that already exist or are configured for creation in the same run; configured tags are created if needed. Configarr validates list providers, fields, references, and Sonarr languages before making changes. Omitted settings and provider fields retain their existing values. When the server masks an existing provider secret, Configarr preserves it instead of replacing it with a configured value. Unmanaged lists are only deleted when `delete_unmanaged.enabled` is explicitly enabled; list names in `ignore` are retained.
+Use the implementation name supplied by the server as `type`. New lists need a quality profile and root folder that already exist or are configured for creation in the same run; configured tags are created if needed. Configarr validates list providers, fields, references, per-app options, and Sonarr languages before making changes. Omitted settings and provider fields retain their existing values. When the server masks an existing provider secret, Configarr preserves it instead of replacing it with a configured value. Unmanaged lists are only deleted when `delete_unmanaged.enabled` is explicitly enabled; list names in `ignore` are retained.
 
-Sonarr uses `enable_auto` and `search_on_add` for its automatic-add and search settings. Sonarr v5 requires a `language` name for a new list unless its provider supplies a default; Sonarr v4 rejects `language`. The `enabled` setting is Radarr-only and is rejected by Sonarr.
+Per-list options follow each app's API:
+
+- **Shared:** `enable_auto`, `search_on_add` (maps to `searchForMissingEpisodes` on Sonarr), `quality_profile`, `root_folder`, `tags`, `fields`.
+- **Radarr only:** `enabled`, `monitor` (`movieOnly`, `movieAndCollection`, `none`), `minimum_availability` (`tba`, `announced`, `inCinemas`, `released`). Rejected by Sonarr.
+- **Sonarr only:** `should_monitor` (`all`, `future`, `missing`, `existing`, `firstSeason`, `lastSeason`, `pilot`, `recent`, `monitorSpecials`, `unmonitorSpecials`, `none`), `monitor_new_items` (`all`, `none`), `series_type` (`standard`, `daily`, `anime`), `season_folder` (`true` or `false`), and `language` (required on Sonarr v5 for new lists unless the provider supplies a default; rejected by Sonarr v4). Rejected by Radarr.
+
+`import_lists.config` manages the app-wide clean-library setting (`/api/v3/config/importlist` on Radarr and Sonarr v4; `/api/v5/settings/importlist` on Sonarr v5) and works with or without `data`:
+
+- **Radarr:** `list_sync_level` accepts `disabled`, `logOnly`, `keepAndUnmonitor`, `removeAndKeep`, or `removeAndDelete`. `list_sync_tag` is rejected.
+- **Sonarr:** `list_sync_level` accepts `disabled`, `logOnly`, `keepAndUnmonitor`, or `keepAndTag`. `list_sync_tag` accepts a tag label (created if missing and kept by `delete_unmanaged_tags`), a numeric tag ID, or `null` to clear it. Setting `list_sync_level: keepAndTag` requires a `list_sync_tag` in config or already stored on the server.
 
 For an already-authorized Trakt list, Configarr preserves the server's OAuth credentials and refreshed tokens. To create a list with existing credentials, supply `access_token`, `refresh_token`, and `expires` under `fields`; use `!secret` or `!env` for tokens. These fields are used on creation only, so a later run cannot replace refreshed server tokens with stale values. Obtain the credentials separately; Configarr does not perform interactive Trakt authorization. For Radarr v7 Smart Lists, use `type: TraktSmartListImport` and provide the list's slug in `smart_list_id`.
 

@@ -73,10 +73,18 @@ sonarr:
 
     # (experimental) since v1.39.0. Sonarr v5 requires a language for a new import list.
     # import_lists:
+    #   config:
+    #     list_sync_level: keepAndUnmonitor # disabled | logOnly | keepAndUnmonitor | keepAndTag
+    #     # list_sync_tag: removed-from-list # Required when list_sync_level is keepAndTag
     #   data:
     #     - name: My series list
     #       type: CustomImport
     #       enable_auto: false
+    #       search_on_add: false
+    #       should_monitor: future
+    #       monitor_new_items: none
+    #       series_type: standard
+    #       season_folder: true
     #       language: English
     #       quality_profile: ExampleProfile
     #       root_folder: /app
@@ -291,11 +299,15 @@ radarr:
 
     # (experimental) since v1.39.0
     # import_lists:
+    #   config:
+    #     list_sync_level: keepAndUnmonitor # disabled | logOnly | keepAndUnmonitor | removeAndKeep | removeAndDelete
     #   data:
     #     - name: IMDb watchlist
     #       type: IMDbListImport
     #       enabled: false
     #       enable_auto: false
+    #       monitor: movieOnly
+    #       minimum_availability: released
     #       quality_profile: ExampleProfile
     #       root_folder: /app
     #       tags: [watchlist]

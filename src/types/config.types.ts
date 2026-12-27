@@ -665,6 +665,14 @@ export const InputConfigSeerrInstanceSchema = z.object({
 });
 export type InputConfigSeerrInstance = z.infer<typeof InputConfigSeerrInstanceSchema>;
 
+export const InputConfigImportListConfigSchema = z
+  .object({
+    list_sync_level: z.string().min(1).optional(),
+    list_sync_tag: z.union([z.string().min(1), z.number().int().positive(), z.null()]).optional(),
+  })
+  .strict();
+export type InputConfigImportListConfig = z.infer<typeof InputConfigImportListConfigSchema>;
+
 export const InputConfigImportListSchema = z
   .object({
     name: z.string().min(1),
@@ -672,6 +680,12 @@ export const InputConfigImportListSchema = z
     enabled: z.boolean().optional(),
     enable_auto: z.boolean().optional(),
     search_on_add: z.boolean().optional(),
+    monitor: z.string().min(1).optional(),
+    minimum_availability: z.string().min(1).optional(),
+    should_monitor: z.string().min(1).optional(),
+    monitor_new_items: z.string().min(1).optional(),
+    series_type: z.string().min(1).optional(),
+    season_folder: z.boolean().optional(),
     language: z.string().min(1).optional(),
     quality_profile: z.string().optional(),
     root_folder: z.string().optional(),
@@ -681,7 +695,11 @@ export const InputConfigImportListSchema = z
   .strict();
 export type InputConfigImportList = z.infer<typeof InputConfigImportListSchema>;
 export const InputConfigImportListsSchema = z
-  .object({ data: z.array(InputConfigImportListSchema).optional(), delete_unmanaged: DeleteUnmanagedSchema.optional() })
+  .object({
+    data: z.array(InputConfigImportListSchema).optional(),
+    delete_unmanaged: DeleteUnmanagedSchema.optional(),
+    config: InputConfigImportListConfigSchema.optional(),
+  })
   .strict();
 
 export const InputConfigArrInstanceSchema = z.object({

@@ -21,6 +21,7 @@ import { Api as SonarrApiV5 } from "../__generated__/sonarr-v5/Api";
 import type {
   ApiInfoResource as SonarrApiInfoV5,
   CustomFormatSpecificationSchema as SonarrCustomFormatSpecificationV5,
+  ImportListSettingsResource as SonarrImportListSettingsV5,
   QualityDefinitionResource as SonarrQualityDefinitionV5,
   QualityProfileResource as SonarrQualityProfileV5,
   ReleaseProfileResource as SonarrReleaseProfileV5,
@@ -51,6 +52,7 @@ import {
   collectProfileQualitySizes,
   commonQualitySizes,
   copyV3HostConfig,
+  copyV3ImportListConfig,
   copyV3ReleaseProfile,
   copyV5MediaManagementToV3,
   copyV5Naming,
@@ -60,6 +62,7 @@ import {
   mergeV5MediaManagement,
   mergeV5QualityItems,
   toV3HostConfig,
+  toV3ImportListConfig,
   toV3ReleaseProfile,
   toV5CustomFormat,
 } from "./sonarr-resource-mapper";
@@ -162,6 +165,20 @@ export class SonarrClient
     return this.versioned(
       () => this.apiV3.v3ImportlistDelete(Number(id), { redactResponseErrors: true }),
       () => this.apiV5.v5ImportlistDelete(Number(id), { redactResponseErrors: true }),
+    );
+  }
+
+  getImportListConfig(): Promise<SonarrImportListSettingsV5> {
+    return this.versioned(
+      async () => copyV3ImportListConfig(await this.apiV3.v3ConfigImportlistList()),
+      () => this.apiV5.v5SettingsImportlistList(),
+    );
+  }
+
+  updateImportListConfig(id: string, data: SonarrImportListSettingsV5): Promise<SonarrImportListSettingsV5> {
+    return this.versioned(
+      async () => copyV3ImportListConfig(await this.apiV3.v3ConfigImportlistUpdate(id, toV3ImportListConfig(data))),
+      () => this.apiV5.v5SettingsImportlistUpdate(id, data),
     );
   }
 

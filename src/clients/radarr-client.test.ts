@@ -80,3 +80,38 @@ describe("RadarrClient download client error redaction", () => {
     await expectDownloadClientRedacted(new RadarrClient("http://arr.test", "api-key"));
   });
 });
+
+describe("RadarrClient import list config", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("reads and updates /api/v3/config/importlist", async () => {
+    const requests: Array<{ method: string; path: string; body?: unknown }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (request: Request) => {
+        const path = new URL(request.url).pathname;
+        const body = request.method === "PUT" ? await request.json() : undefined;
+        requests.push({ method: request.method, path, body });
+        if (request.method === "GET" && path === "/api/v3/config/importlist") {
+          return Response.json({ id: 1, listSyncLevel: "disabled" });
+        }
+        if (request.method === "PUT" && path === "/api/v3/config/importlist/1") {
+          return Response.json(body);
+        }
+        throw new Error(`Unexpected request ${request.method} ${path}`);
+      }),
+    );
+
+    const client = new RadarrClient("http://radarr.test", "api-key");
+    const current = await client.getImportListConfig();
+    expect(current).toEqual({ id: 1, listSyncLevel: "disabled" });
+    await expect(client.updateImportListConfig("1", { ...current, listSyncLevel: "removeAndKeep" })).resolves.toEqual({
+      id: 1,
+      listSyncLevel: "removeAndKeep",
+    });
+    expect(requests).toEqual([
+      { method: "GET", path: "/api/v3/config/importlist", body: undefined },
+      { method: "PUT", path: "/api/v3/config/importlist/1", body: { id: 1, listSyncLevel: "removeAndKeep" } },
+    ]);
+  });
+});
