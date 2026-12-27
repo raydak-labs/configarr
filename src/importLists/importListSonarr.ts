@@ -34,9 +34,14 @@ const RADARR_ONLY_FIELDS = ["enabled", "monitor", "minimum_availability"] as con
 export class SonarrImportListSync extends BaseImportListSync<ImportListResource> {
   private languages: Array<{ id?: number; name?: string | null }> = [];
   private supportsLanguage = false;
+  private retainedSyncTagId?: number;
 
   constructor(private readonly client: SonarrClient) {
     super(client);
+  }
+
+  override getRetainedTagIds(): number[] {
+    return this.retainedSyncTagId != null ? [this.retainedSyncTagId] : [];
   }
 
   protected validate(config: InputConfigImportList): void {
@@ -149,8 +154,9 @@ export class SonarrImportListSync extends BaseImportListSync<ImportListResource>
     return changes;
   }
 
-  protected async syncGlobalConfig(config: InputConfigImportListConfig, cache: ServerCache): Promise<DiffEntry[]> {
-    if (config.list_sync_level === undefined && config.list_sync_tag === undefined) return [];
+  protected async syncGlobalConfig(config: InputConfigImportListConfig | undefined, cache: ServerCache): Promise<DiffEntry[]> {
+    this.retainedSyncTagId = undefined;
+    if (!config || (config.list_sync_level === undefined && config.list_sync_tag === undefined)) return [];
     const desiredLevel =
       config.list_sync_level !== undefined ? toEnumOrThrow(ListSyncLevelType, config.list_sync_level, "Sonarr list_sync_level") : undefined;
     const current = await this.client.getImportListConfig();
@@ -180,6 +186,9 @@ export class SonarrImportListSync extends BaseImportListSync<ImportListResource>
 
     if (effectiveLevel === ListSyncLevelType.KeepAndTag && !isPlaceholder && desiredTagId <= 0) {
       throw new ConfigValidationError("Import list config 'list_sync_tag' is required when 'list_sync_level' is 'keepAndTag'");
+    }
+    if (effectiveLevel === ListSyncLevelType.KeepAndTag && config.list_sync_tag === undefined && desiredTagId > 0) {
+      this.retainedSyncTagId = desiredTagId;
     }
 
     const changes: FieldChange[] = [];

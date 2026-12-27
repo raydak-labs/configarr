@@ -333,4 +333,42 @@ describe("completeMediaSync unmanaged tag cleanup", () => {
       { resourceType: "Tag", name: "cleared-orphan", action: "delete" },
     ]);
   });
+
+  test("protects a retained server list_sync_tag when omitted under keepAndTag in real and dry runs", async () => {
+    serverTags.push({ id: 15, label: "retained-sync-tag" }, { id: 16, label: "orphan" });
+    const makeImportListsSync = () => ({
+      ...makeSyncs(),
+      importLists: {
+        validateConfig: vi.fn(async () => undefined),
+        sync: vi.fn(async () => []),
+        getRetainedTagIds: () => [15],
+      },
+    });
+
+    envs.DRY_RUN = true;
+    const dryCtx = buildContext(
+      config({
+        delete_unmanaged_tags: { enabled: true },
+        import_lists: { config: { list_sync_level: "keepAndTag" } },
+      }),
+      makeImportListsSync(),
+    );
+    const dryRun = await completeMediaSync(dryCtx);
+    expect(dryRun.report.entries.filter((entry) => entry.resourceType === "Tag")).toEqual<DiffEntry[]>([
+      { resourceType: "Tag", name: "orphan", action: "delete" },
+    ]);
+
+    envs.DRY_RUN = false;
+    const realCtx = buildContext(
+      config({
+        delete_unmanaged_tags: { enabled: true },
+        import_lists: { config: { list_sync_level: "keepAndTag" } },
+      }),
+      makeImportListsSync(),
+    );
+    const realRun = await completeMediaSync(realCtx);
+    expect(realRun.report.entries.filter((entry) => entry.resourceType === "Tag")).toEqual<DiffEntry[]>([
+      { resourceType: "Tag", name: "orphan", action: "delete" },
+    ]);
+  });
 });

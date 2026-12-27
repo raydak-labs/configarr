@@ -176,6 +176,7 @@ export type MediaFeatureSyncs<T extends MediaArrType = MediaArrType> = {
       instance: MergedConfigInstance,
       options?: DeletionOptions,
     ): Promise<DiffEntry[]>;
+    getRetainedTagIds?(): number[];
   };
 
   metadata?: MetadataClient<MetadataResource>;
@@ -678,6 +679,7 @@ export const completeMediaSync = async <T extends MediaArrType>(ctx: MediaSyncCo
             config.download_clients?.data?.flatMap((downloadClient) => downloadClient.tags ?? []),
             config.import_lists?.data?.flatMap((item) => item.tags ?? []),
             config.import_lists?.config?.list_sync_tag != null ? [config.import_lists.config.list_sync_tag] : undefined,
+            syncs.importLists?.getRetainedTagIds?.(),
             config.notifications?.data?.flatMap((item) => item.tags ?? []),
           ],
           onInUse: "skip",

@@ -91,8 +91,8 @@ export class RadarrImportListSync extends BaseImportListSync<ImportListResource>
     return changes;
   }
 
-  protected async syncGlobalConfig(config: InputConfigImportListConfig): Promise<DiffEntry[]> {
-    if (config.list_sync_level === undefined) return [];
+  protected async syncGlobalConfig(config: InputConfigImportListConfig | undefined): Promise<DiffEntry[]> {
+    if (config?.list_sync_level === undefined) return [];
     const desiredLevel = toEnumOrThrow(RADARR_LIST_SYNC_LEVEL, config.list_sync_level, "Radarr list_sync_level");
     const current = await this.client.getImportListConfig();
     if (current.listSyncLevel === desiredLevel) return [];

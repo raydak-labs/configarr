@@ -239,6 +239,15 @@ test.each([
   const beforeEmpty = requests.length;
   expect(await sync.sync({ config: {} }, cache, instance)).toEqual([]);
   expect(requests).toHaveLength(beforeEmpty);
+  expect(sync.getRetainedTagIds()).toEqual([]);
+
+  // Omitting list_sync_tag under keepAndTag retains the server tag ID for unmanaged-tag protection.
+  expect(await sync.sync({ config: { list_sync_level: "keepAndTag" } }, cache, instance)).toEqual([]);
+  expect(sync.getRetainedTagIds()).toEqual([5]);
+
+  // Explicit null clears the tag and drops retained-tag protection.
+  expect(await sync.sync({ config: { list_sync_level: "disabled", list_sync_tag: null } }, cache, instance)).toHaveLength(1);
+  expect(sync.getRetainedTagIds()).toEqual([]);
 });
 
 test("reports pending tag label and existing tag id accurately during Sonarr DRY_RUN", async () => {

@@ -56,9 +56,13 @@ export abstract class BaseImportListSync<T extends ListResource> {
     void config;
   }
 
-  protected async syncGlobalConfig(config: InputConfigImportListConfig, cache: ServerCache): Promise<DiffEntry[]> {
+  protected async syncGlobalConfig(config: InputConfigImportListConfig | undefined, cache: ServerCache): Promise<DiffEntry[]> {
     void config;
     void cache;
+    return [];
+  }
+
+  getRetainedTagIds(): number[] {
     return [];
   }
 
@@ -219,9 +223,7 @@ export abstract class BaseImportListSync<T extends ListResource> {
         if (!getEnvs().DRY_RUN) await this.api.deleteImportList(String(item.id));
       }
     }
-    if (block.config) {
-      entries.push(...(await this.syncGlobalConfig(block.config, cache)));
-    }
+    entries.push(...(await this.syncGlobalConfig(block.config, cache)));
     return entries;
   }
 }
