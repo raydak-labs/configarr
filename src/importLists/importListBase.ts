@@ -6,7 +6,7 @@ import { isSecretFieldName, SECRET_MASK } from "../diffReport/redactSecrets";
 import { getEnvs } from "../env";
 import { buildTagPlaceholders, ensureTags } from "../tags/tags";
 import type { DeletionOptions } from "../types/common.types";
-import type { InputConfigImportList, MergedConfigInstance } from "../types/config.types";
+import type { InputConfigImportList, InputConfigImportListConfig, MergedConfigInstance } from "../types/config.types";
 import { ConfigValidationError } from "../validation";
 
 type ListField = { name?: string | null; value?: unknown; hidden?: string | null; privacy?: string };
@@ -52,7 +52,22 @@ export abstract class BaseImportListSync<T extends ListResource> {
     void match;
   }
 
+  protected async validateGlobalConfig(config: InputConfigImportListConfig | undefined): Promise<void> {
+    void config;
+  }
+
+  protected async syncGlobalConfig(config: InputConfigImportListConfig | undefined, cache: ServerCache): Promise<DiffEntry[]> {
+    void config;
+    void cache;
+    return [];
+  }
+
+  getRetainedTagIds(): number[] {
+    return [];
+  }
+
   async validateConfig(block: ListConfig, instance: MergedConfigInstance, options: DeletionOptions = {}): Promise<void> {
+    await this.validateGlobalConfig(block.config);
     await this.prepare(block, instance, true, options);
   }
 
@@ -153,6 +168,7 @@ export abstract class BaseImportListSync<T extends ListResource> {
   }
 
   async sync(block: ListConfig, cache: ServerCache, instance: MergedConfigInstance, options: DeletionOptions = {}): Promise<DiffEntry[]> {
+    await this.validateGlobalConfig(block.config);
     const items = block.data ?? [];
     const { current, prepared } = await this.prepare(block, instance, getEnvs().DRY_RUN, options);
     const entries: DiffEntry[] = [];
@@ -207,6 +223,7 @@ export abstract class BaseImportListSync<T extends ListResource> {
         if (!getEnvs().DRY_RUN) await this.api.deleteImportList(String(item.id));
       }
     }
+    entries.push(...(await this.syncGlobalConfig(block.config, cache)));
     return entries;
   }
 }

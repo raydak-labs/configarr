@@ -7,7 +7,7 @@
 
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from "vitest";
-import { DownloadProtocol } from "../../src/__generated__/radarr/data-contracts";
+import { DownloadProtocol, MonitorTypes, MovieStatusType } from "../../src/__generated__/radarr/data-contracts";
 import { RadarrClient } from "../../src/clients/radarr-client";
 import { StandardDelayProfileSync } from "../../src/delayProfiles/delayProfileBase";
 import { InputConfigDelayProfileSchema } from "../../src/types/config.types";
@@ -519,6 +519,80 @@ describe("radarr (live)", () => {
       if (list?.id != null) await fetch(`${baseUrl}/api/v3/importlist/${list.id}`, { method: "DELETE", headers });
       const tag = (await client.getTags()).find((item) => item.label === tagName);
       if (tag?.id != null) await client.deleteTag(String(tag.id));
+    }
+  });
+
+  test("syncs Radarr import-list monitor, minimum availability, and list sync level", async () => {
+    const name = `e2e-import-${randomUUID()}`;
+    const profile = (await client.getQualityProfiles()).find((item) => item.id != null && item.name);
+    if (!profile?.name) throw new Error("A quality profile is required for the import-list fixture");
+    const originalConfig = await client.getImportListConfig();
+    if (originalConfig.id == null) throw new Error("Import list config is required");
+    const targetLevel = originalConfig.listSyncLevel === "removeAndKeep" ? "keepAndUnmonitor" : "removeAndKeep";
+    const driftedLevel = targetLevel === "removeAndKeep" ? "logOnly" : "removeAndKeep";
+    try {
+      const preserved = await preservedRootFolderPaths(client);
+      const config = mediaConfig("RADARR", {
+        root_folders: [E2E_ROOT_A, ...preserved],
+        import_lists: {
+          config: { list_sync_level: targetLevel },
+          data: [
+            {
+              name,
+              type: "IMDbListImport",
+              enabled: false,
+              enable_auto: false,
+              monitor: "movieOnly",
+              minimum_availability: "released",
+              quality_profile: profile.name,
+              root_folder: E2E_ROOT_A,
+              fields: { list_id: "ls123456789" },
+            },
+          ],
+        },
+      });
+      const dryRun = await syncConfig(config, undefined, { dryRun: true });
+      assertPipelineSucceeded(dryRun.result, ["RADARR"]);
+      expect(findNamed(await client.getImportLists(), name)).toBeUndefined();
+      expect((await client.getImportListConfig()).listSyncLevel).toBe(originalConfig.listSyncLevel);
+
+      const first = await syncConfig(config, dryRun.workspace);
+      assertPipelineSucceeded(first.result, ["RADARR"]);
+      const created = findNamed(await client.getImportLists(), name);
+      expect(created?.monitor).toBe(MonitorTypes.MovieOnly);
+      expect(created?.minimumAvailability).toBe(MovieStatusType.Released);
+      expect((await client.getImportListConfig()).listSyncLevel).toBe(targetLevel);
+
+      const second = await syncConfig(config, first.workspace);
+      assertPipelineSucceeded(second.result, ["RADARR"]);
+      assertDiffUpToDate(second.result, ["RADARR"]);
+
+      if (created?.id == null) throw new Error("Expected created import list to have an id");
+      await client.updateImportList(String(created.id), {
+        ...created,
+        monitor: MonitorTypes.MovieAndCollection,
+        minimumAvailability: MovieStatusType.Announced,
+      });
+      await client.updateImportListConfig(String(originalConfig.id), { ...originalConfig, listSyncLevel: driftedLevel });
+
+      const repaired = await syncConfig(config, first.workspace);
+      assertPipelineSucceeded(repaired.result, ["RADARR"]);
+      const afterRepair = findNamed(await client.getImportLists(), name);
+      expect(afterRepair?.monitor).toBe(MonitorTypes.MovieOnly);
+      expect(afterRepair?.minimumAvailability).toBe(MovieStatusType.Released);
+      expect((await client.getImportListConfig()).listSyncLevel).toBe(targetLevel);
+
+      const third = await syncConfig(config, first.workspace);
+      assertPipelineSucceeded(third.result, ["RADARR"]);
+      assertDiffUpToDate(third.result, ["RADARR"]);
+    } finally {
+      await teardown(
+        async () => {
+          const list = findNamed(await client.getImportLists(), name);
+          if (list?.id != null) await client.deleteImportList(String(list.id));
+        },
+        () => client.updateImportListConfig(String(originalConfig.id), originalConfig),
+      );
     }
   });
 

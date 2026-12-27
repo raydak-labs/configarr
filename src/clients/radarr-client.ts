@@ -5,6 +5,7 @@ import type {
   DownloadClientConfigResource,
   DownloadClientResource,
   HostConfigResource,
+  ImportListConfigResource,
   ImportListResource,
   IndexerConfigResource,
   LanguageResource,
@@ -89,6 +90,14 @@ export class RadarrClient
 
   deleteImportList(id: string): Promise<void> {
     return this.api.v3ImportlistDelete(Number(id), { redactResponseErrors: true });
+  }
+
+  getImportListConfig(): Promise<ImportListConfigResource> {
+    return this.api.v3ConfigImportlistList();
+  }
+
+  updateImportListConfig(id: string, data: ImportListConfigResource): Promise<ImportListConfigResource> {
+    return this.api.v3ConfigImportlistUpdate(id, data);
   }
 
   getMetadata(): Promise<MetadataResource[]> {

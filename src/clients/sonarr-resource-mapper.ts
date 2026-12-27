@@ -5,11 +5,13 @@ import type {
   QualityProfileResource,
   ReleaseProfileResource,
   HostConfigResource as SonarrHostConfigV3,
+  ImportListConfigResource as SonarrImportListConfigV3,
 } from "../__generated__/sonarr/data-contracts";
 import {
   AuthenticationRequiredType as AuthenticationRequiredTypeV3,
   AuthenticationType as AuthenticationTypeV3,
   CertificateValidationType as CertificateValidationTypeV3,
+  ListSyncLevelType as ListSyncLevelTypeV3,
   ProxyType as ProxyTypeV3,
   UpdateMechanism as UpdateMechanismV3,
 } from "../__generated__/sonarr/data-contracts";
@@ -17,6 +19,7 @@ import type {
   CustomFormatSpecificationSchema as SonarrCustomFormatSpecificationV5,
   CustomFormatResource as SonarrCustomFormatV5,
   GeneralSettingsResource as SonarrGeneralHostV5,
+  ImportListSettingsResource as SonarrImportListSettingsV5,
   MediaManagementSettingsResource as SonarrMediaManagementV5,
   NamingSettingsResource as SonarrNamingV5,
   QualityDefinitionResource as SonarrQualityDefinitionV5,
@@ -28,6 +31,7 @@ import {
   AuthenticationRequiredType as AuthenticationRequiredTypeV5,
   AuthenticationType as AuthenticationTypeV5,
   CertificateValidationType as CertificateValidationTypeV5,
+  ListSyncLevelType as ListSyncLevelTypeV5,
   ProxyType as ProxyTypeV5,
   UpdateMechanism as UpdateMechanismV5,
 } from "../__generated__/sonarr-v5/data-contracts";
@@ -91,6 +95,22 @@ export function toV3HostConfig(settings: SonarrHostConfigResource): SonarrHostCo
       settings.certificateValidation == null
         ? undefined
         : toEnumOrThrow(CertificateValidationTypeV3, settings.certificateValidation, "certificateValidation"),
+  };
+}
+
+/** `/api/v3/config/importlist` (Sonarr v4) to the v5 import-list settings contract. */
+export function copyV3ImportListConfig(config: SonarrImportListConfigV3): SonarrImportListSettingsV5 {
+  return {
+    ...config,
+    listSyncLevel: config.listSyncLevel == null ? undefined : toEnumOrThrow(ListSyncLevelTypeV5, config.listSyncLevel, "listSyncLevel"),
+  };
+}
+
+/** The v5 import-list settings contract to the `/api/v3/config/importlist` (Sonarr v4) payload. */
+export function toV3ImportListConfig(config: SonarrImportListSettingsV5): SonarrImportListConfigV3 {
+  return {
+    ...config,
+    listSyncLevel: config.listSyncLevel == null ? undefined : toEnumOrThrow(ListSyncLevelTypeV3, config.listSyncLevel, "listSyncLevel"),
   };
 }
 

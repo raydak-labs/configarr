@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SeasonPackUpgradeType } from "../__generated__/sonarr-v5/data-contracts";
+import { ListSyncLevelType, SeasonPackUpgradeType } from "../__generated__/sonarr-v5/data-contracts";
 import { expectDownloadClientRedacted } from "./downloadClientRedaction";
 import { expectNotificationWriteRedacted } from "./notificationWriteRedaction";
 import { SonarrClient } from "./sonarr-client";
@@ -541,5 +541,44 @@ describe("SonarrClient notification writes", () => {
 describe("SonarrClient download client error redaction", () => {
   it.each(["v3", "v5"] as const)("redacts download client errors on API %s", async (apiVersion) => {
     await expectDownloadClientRedacted(new SonarrClient("http://arr.test", "api-key"), apiVersion);
+  });
+});
+
+describe("SonarrClient import list config", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    { apiVersion: "v3" as const, path: "/api/v3/config/importlist" },
+    { apiVersion: "v5" as const, path: "/api/v5/settings/importlist" },
+  ])("reads and updates import-list config via $path on API $apiVersion", async ({ apiVersion, path }) => {
+    const requests: Array<{ method: string; path: string; body?: unknown }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (request: Request) => {
+        const url = new URL(request.url);
+        const body = request.method === "PUT" ? await request.json() : undefined;
+        requests.push({ method: request.method, path: url.pathname, body });
+        if (url.pathname === "/api") return Response.json({ current: apiVersion, deprecated: [] });
+        if (request.method === "GET" && url.pathname === path) {
+          return Response.json({ id: 1, listSyncLevel: "disabled", listSyncTag: 0 });
+        }
+        if (request.method === "PUT" && url.pathname === `${path}/1`) {
+          return Response.json(body);
+        }
+        throw new Error(`Unexpected request ${request.method} ${url.pathname}`);
+      }),
+    );
+
+    const client = new SonarrClient("http://sonarr.test", "api-key");
+    const current = await client.getImportListConfig();
+    expect(current).toEqual({ id: 1, listSyncLevel: "disabled", listSyncTag: 0 });
+    await expect(
+      client.updateImportListConfig("1", { ...current, listSyncLevel: ListSyncLevelType.KeepAndTag, listSyncTag: 5 }),
+    ).resolves.toEqual({ id: 1, listSyncLevel: "keepAndTag", listSyncTag: 5 });
+    expect(requests).toEqual([
+      { method: "GET", path: "/api", body: undefined },
+      { method: "GET", path, body: undefined },
+      { method: "PUT", path: `${path}/1`, body: { id: 1, listSyncLevel: "keepAndTag", listSyncTag: 5 } },
+    ]);
   });
 });

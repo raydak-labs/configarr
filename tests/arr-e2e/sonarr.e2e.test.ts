@@ -10,8 +10,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from "vitest";
-import { DownloadProtocol } from "../../src/__generated__/sonarr/data-contracts";
-import type { IndexerResource as SonarrIndexerResource } from "../../src/__generated__/sonarr-v5/data-contracts";
+import { DownloadProtocol, MonitorTypes, NewItemMonitorTypes, SeriesTypes } from "../../src/__generated__/sonarr/data-contracts";
+import { ListSyncLevelType, type IndexerResource as SonarrIndexerResource } from "../../src/__generated__/sonarr-v5/data-contracts";
 import { SonarrClient } from "../../src/clients/sonarr-client";
 import { StandardDelayProfileSync } from "../../src/delayProfiles/delayProfileBase";
 import { interpolateSize } from "../../src/qualityDefinitions/qualityDefinition";
@@ -39,6 +39,7 @@ import {
   expectRejectedDownloadClientUpdateFailsRun,
   findNamed,
   type MediaBaseline,
+  nonE2eLabels,
   nonE2eNames,
   preservedRootFolderPaths,
   restoreMediaBaseline,
@@ -534,6 +535,117 @@ describe("sonarr (live)", () => {
       if (list?.id != null) await fetch(`${url}/${list.id}`, { method: "DELETE", headers });
       const tag = (await client.getTags()).find((item) => item.label === tagName);
       if (tag?.id != null) await client.deleteTag(String(tag.id));
+    }
+  });
+
+  test("syncs Sonarr import-list monitor options and list sync config", async () => {
+    const name = `e2e-import-${randomUUID()}`;
+    const syncTagName = `e2e-import-sync-tag-${randomUUID()}`;
+    const profile = (await client.getQualityProfiles()).find((item) => item.id != null && item.name);
+    if (!profile?.name) throw new Error("A quality profile is required for the import-list fixture");
+    const originalConfig = await client.getImportListConfig();
+    if (originalConfig.id == null) throw new Error("Import list config is required");
+    const originalTags = await client.getTags();
+    const version = (await client.getSystemStatus()).version?.startsWith("5.") ? "v5" : "v3";
+    try {
+      const preserved = await preservedRootFolderPaths(client);
+      const config = mediaConfig("SONARR", {
+        root_folders: [E2E_ROOT_A, ...preserved],
+        delete_unmanaged_tags: { enabled: true, ignore: nonE2eLabels(originalTags) },
+        import_lists: {
+          config: { list_sync_level: "keepAndTag", list_sync_tag: syncTagName },
+          data: [
+            {
+              name,
+              type: "CustomImport",
+              enable_auto: false,
+              search_on_add: true,
+              should_monitor: "future",
+              monitor_new_items: "none",
+              series_type: "anime",
+              season_folder: false,
+              ...(version === "v5" ? { language: "English" } : {}),
+              quality_profile: profile.name,
+              root_folder: E2E_ROOT_A,
+              fields: { base_url: "http://127.0.0.1:1" },
+            },
+          ],
+        },
+      });
+      const dryRun = await syncConfig(config, undefined, { dryRun: true });
+      assertPipelineSucceeded(dryRun.result, ["SONARR"]);
+      expect(findNamed(await client.getImportLists(), name)).toBeUndefined();
+      expect((await client.getTags()).some((tag) => tag.label === syncTagName)).toBe(false);
+      expect(await client.getImportListConfig()).toEqual(originalConfig);
+
+      const first = await syncConfig(config, dryRun.workspace);
+      assertPipelineSucceeded(first.result, ["SONARR"]);
+      const created = findNamed(await client.getImportLists(), name);
+      expect(created?.shouldMonitor).toBe(MonitorTypes.Future);
+      expect(created?.monitorNewItems).toBe(NewItemMonitorTypes.None);
+      expect(created?.seriesType).toBe(SeriesTypes.Anime);
+      expect(created?.seasonFolder).toBe(false);
+      expect(created?.searchForMissingEpisodes).toBe(true);
+      const syncTag = (await client.getTags()).find((tag) => tag.label === syncTagName);
+      expect(syncTag?.id).toBeDefined();
+      const afterFirstConfig = await client.getImportListConfig();
+      expect(afterFirstConfig.listSyncLevel).toBe(ListSyncLevelType.KeepAndTag);
+      expect(afterFirstConfig.listSyncTag).toBe(syncTag?.id);
+
+      const second = await syncConfig(config, first.workspace);
+      assertPipelineSucceeded(second.result, ["SONARR"]);
+      assertDiffUpToDate(second.result, ["SONARR"]);
+
+      if (created?.id == null) throw new Error("Expected created import list to have an id");
+      await client.updateImportList(String(created.id), {
+        ...created,
+        shouldMonitor: MonitorTypes.All,
+        monitorNewItems: NewItemMonitorTypes.All,
+        seriesType: SeriesTypes.Standard,
+        seasonFolder: true,
+        searchForMissingEpisodes: false,
+      });
+      await client.updateImportListConfig(String(originalConfig.id), {
+        ...afterFirstConfig,
+        listSyncLevel: ListSyncLevelType.Disabled,
+      });
+
+      const repaired = await syncConfig(config, first.workspace);
+      assertPipelineSucceeded(repaired.result, ["SONARR"]);
+      const afterRepair = findNamed(await client.getImportLists(), name);
+      expect(afterRepair?.shouldMonitor).toBe(MonitorTypes.Future);
+      expect(afterRepair?.monitorNewItems).toBe(NewItemMonitorTypes.None);
+      expect(afterRepair?.seriesType).toBe(SeriesTypes.Anime);
+      expect(afterRepair?.seasonFolder).toBe(false);
+      expect(afterRepair?.searchForMissingEpisodes).toBe(true);
+      const afterRepairConfig = await client.getImportListConfig();
+      expect(afterRepairConfig.listSyncLevel).toBe(ListSyncLevelType.KeepAndTag);
+      expect(afterRepairConfig.listSyncTag).toBe(syncTag?.id);
+
+      const clearedConfig = mediaConfig("SONARR", {
+        import_lists: { config: { list_sync_level: "disabled", list_sync_tag: null } },
+      });
+      const cleared = await syncConfig(clearedConfig, first.workspace);
+      assertPipelineSucceeded(cleared.result, ["SONARR"]);
+      const afterClearConfig = await client.getImportListConfig();
+      expect(afterClearConfig.listSyncLevel).toBe(ListSyncLevelType.Disabled);
+      expect(afterClearConfig.listSyncTag).toBe(0);
+
+      const clearedAgain = await syncConfig(clearedConfig, first.workspace);
+      assertPipelineSucceeded(clearedAgain.result, ["SONARR"]);
+      assertDiffUpToDate(clearedAgain.result, ["SONARR"]);
+    } finally {
+      await teardown(
+        async () => {
+          const list = findNamed(await client.getImportLists(), name);
+          if (list?.id != null) await client.deleteImportList(String(list.id));
+        },
+        () => client.updateImportListConfig(String(originalConfig.id), originalConfig),
+        async () => {
+          const tag = (await client.getTags()).find((item) => item.label === syncTagName);
+          if (tag?.id != null) await client.deleteTag(String(tag.id));
+        },
+      );
     }
   });
 
