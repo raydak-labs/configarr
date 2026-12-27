@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.45.0](https://github.com/raydak-labs/configarr/compare/v1.44.3...v1.45.0) (2026-12-27)
+
+
+### Features
+
+* **import-lists:** add monitor, availability, and list sync config ([#702](https://github.com/raydak-labs/configarr/issues/702)) (@BlackDark) ([0ac0f2b](https://github.com/raydak-labs/configarr/commit/0ac0f2bc431560c13653a9307ef49eb40b54015e))
+
+
+### Bug Fixes
+
+* **seerr:** retry media server library refresh after failed sync ([#699](https://github.com/raydak-labs/configarr/issues/699)) (@BlackDark) ([e9a1ccd](https://github.com/raydak-labs/configarr/commit/e9a1ccd3742bc4f4c331f849900d6afc20c1e62a))
+
 ## [1.44.3](https://github.com/raydak-labs/configarr/compare/v1.44.2...v1.44.3) (2026-12-25)
 
 
