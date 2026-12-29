@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.45.1](https://github.com/raydak-labs/configarr/compare/v1.45.0...v1.45.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **client:** refuse redirects to keep API keys on-origin ([#703](https://github.com/raydak-labs/configarr/issues/703)) (@BlackDark) ([fb75999](https://github.com/raydak-labs/configarr/commit/fb75999ea01cda49441cb1cdb5d2b87df47b54da))
+
 ## [1.45.0](https://github.com/raydak-labs/configarr/compare/v1.44.3...v1.45.0) (2026-12-27)
 
 
