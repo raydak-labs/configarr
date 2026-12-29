@@ -147,6 +147,22 @@ describe("HttpClient", () => {
     });
   });
 
+  describe("redirect handling", () => {
+    test("creates the ky instance with redirect error", () => {
+      expect(kyDefault.create).toHaveBeenCalledWith(expect.objectContaining({ redirect: "error" }));
+    });
+
+    test("forces redirect error per request even when the caller asks to follow", async () => {
+      mockKyFn.mockResolvedValueOnce(new Response("{}"));
+
+      const followRedirect: KyOptions = { redirect: "follow" };
+      await client.request({ path: "/api/test", method: "GET", ...followRedirect });
+
+      const options = mockKyFn.mock.calls[0]?.[1] as KyOptions;
+      expect(options.redirect).toBe("error");
+    });
+  });
+
   describe("request bodies", () => {
     test("builds FormData from scalar, repeated, and object fields", async () => {
       mockKyFn.mockResolvedValueOnce(new Response("{}"));
