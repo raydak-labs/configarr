@@ -212,6 +212,40 @@ describe("HttpClient error body (real ky + local server)", () => {
     expect(dumped).not.toContain("SUPERSECRET123");
   });
 
+  test("does not forward the API key to a cross-origin redirect target", async () => {
+    let targetHits = 0;
+    const target = createServer((_req, res) => {
+      targetHits++;
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end("{}");
+    });
+    await new Promise<void>((resolve) => target.listen(0, "127.0.0.1", resolve));
+    const targetPort = (target.address() as AddressInfo).port;
+
+    let redirectHits = 0;
+    const redirectServer = createServer((_req, res) => {
+      redirectHits++;
+      res.writeHead(307, { Location: `http://127.0.0.1:${targetPort}/landed` });
+      res.end();
+    });
+    await new Promise<void>((resolve) => redirectServer.listen(0, "127.0.0.1", resolve));
+    const redirectPort = (redirectServer.address() as AddressInfo).port;
+
+    try {
+      const client = new HttpClient({ prefix: `http://127.0.0.1:${redirectPort}`, headers: { "X-Api-Key": "SECRET123" } });
+      await expect(client.request({ path: "/api/v3/thing", method: "POST", body: { k: "v" } })).rejects.toThrow(/redirect/i);
+      expect(redirectHits).toBe(1);
+      expect(targetHits).toBe(0);
+    } finally {
+      redirectServer.closeAllConnections();
+      target.closeAllConnections();
+      await Promise.all([
+        new Promise<void>((resolve) => redirectServer.close(() => resolve())),
+        new Promise<void>((resolve) => target.close(() => resolve())),
+      ]);
+    }
+  });
+
   test("successful responses are unaffected", async () => {
     const server = createServer((_req, res) => {
       res.writeHead(200, { "Content-Type": "application/json" });

@@ -40,8 +40,10 @@ export const httpStatus = (error: unknown): number | undefined => {
 /** A failed call's message, for reporting it as a value error. */
 export const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export const selectConnectionErrorDetail = (errorParts: string[]): string | undefined =>
-  errorParts.find((part) => part.startsWith("HTTP ") || part.startsWith("Connection test failed")) ?? errorParts[0];
+export const selectConnectionErrorDetail = (errorParts: string[]): string | undefined => {
+  const structured = errorParts.find((part) => part.startsWith("HTTP ") || part.startsWith("Connection test failed"));
+  return structured && structured !== "Connection test failed" ? structured : (errorParts[0] ?? structured);
+};
 
 export const logConnectionError = (error: unknown, arrType: ArrType) => {
   const arrLabel = arrType.toLowerCase();
@@ -102,8 +104,22 @@ export const createConnectionErrorParts = (error: unknown): string[] => {
   const statusPrefix = status ? `HTTP ${status}` : "Connection test failed";
   const structuredMessage = structuredDetail ? `${statusPrefix}: ${structuredDetail}` : statusPrefix;
 
+  const chainMessages: string[] = [];
+  {
+    const seen = new Set<unknown>();
+    let current: unknown = error;
+    while (current != null && typeof current === "object" && !seen.has(current)) {
+      seen.add(current);
+      const candidate = current as { message?: unknown; cause?: unknown };
+      if (typeof candidate.message === "string") chainMessages.push(candidate.message);
+      current = candidate.cause;
+    }
+  }
+
   let friendly: string | undefined;
-  if (errorMessage.includes("connection refused") || errorMessage.includes("ECONNREFUSED")) {
+  if (chainMessages.some((message) => message.includes("unexpected redirect"))) {
+    friendly = "Server returned a redirect, which is refused - check the URL scheme/host and any reverse-proxy redirects";
+  } else if (errorMessage.includes("connection refused") || errorMessage.includes("ECONNREFUSED")) {
     friendly = "Connection refused - check host and port";
   } else if (errorMessage.includes("timeout") || errorMessage.includes("ETIMEDOUT")) {
     friendly = "Connection timeout - check network connectivity";

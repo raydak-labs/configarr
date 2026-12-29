@@ -99,7 +99,7 @@ export type ResponseFormat = keyof Omit<Body, "body" | "bodyUsed">;
 // Same as axios. Using provided SearchParamsOption by ky break some typings
 export type QueryParamsType = Record<string | number, unknown>;
 
-export interface FullRequestParams extends Omit<KyOptions, "json" | "body" | "searchParams"> {
+export interface FullRequestParams extends Omit<KyOptions, "json" | "body" | "searchParams" | "redirect"> {
   /** set parameter to `true` for call `securityWorker` for this request */
   secure?: boolean;
   /** Suppress potentially sensitive server error details for this request. */
@@ -118,8 +118,10 @@ export interface FullRequestParams extends Omit<KyOptions, "json" | "body" | "se
 
 export type RequestParams = Omit<FullRequestParams, "body" | "method" | "query" | "path">;
 
-export interface ApiConfig<SecurityDataType = unknown> extends Omit<KyOptions, "data" | "cancelToken"> {
-  securityWorker?: (securityData: SecurityDataType | null) => Promise<NormalizedOptions | void> | NormalizedOptions | void;
+export interface ApiConfig<SecurityDataType = unknown> extends Omit<KyOptions, "data" | "cancelToken" | "redirect"> {
+  securityWorker?: (
+    securityData: SecurityDataType | null,
+  ) => Promise<Omit<NormalizedOptions, "redirect"> | void> | Omit<NormalizedOptions, "redirect"> | void;
   secure?: boolean;
   format?: ResponseFormat;
 }
@@ -140,7 +142,8 @@ export class HttpClient<SecurityDataType = unknown> {
   private timeout?: number;
 
   constructor({ securityWorker, secure, format, ...options }: ApiConfig<SecurityDataType> = {}) {
-    this.ky = ky.create({ ...options, prefix: options.prefix || "" });
+    // fetch follows redirects by default and forwards custom headers such as X-Api-Key across origins; API calls must never redirect.
+    this.ky = ky.create({ ...options, prefix: options.prefix || "", redirect: "error" });
     this.secure = secure;
     this.format = format;
     this.securityWorker = securityWorker;
@@ -240,6 +243,7 @@ export class HttpClient<SecurityDataType = unknown> {
           return new Request(request.url, {
             ...options,
             ...secureOptions,
+            redirect: "error",
             headers,
           });
         }
@@ -264,6 +268,7 @@ export class HttpClient<SecurityDataType = unknown> {
     try {
       const requestPromise = await this.ky<T>(path.replace(/^\//, ""), {
         ...options,
+        redirect: "error",
         headers,
         searchParams,
         ...(type === ContentType.FormData ? { body: body as BodyInit } : { json: body }),

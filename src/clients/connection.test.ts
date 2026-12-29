@@ -17,6 +17,18 @@ describe("connection errors", () => {
     expect(selectConnectionErrorDetail(parts)).toBe("HTTP 500: boom");
     expect(logConnectionError(error, "SONARR")).toBe("Connection to sonarr API failed: HTTP 500: boom");
   });
+
+  test("names a refused redirect buried in the cause chain", () => {
+    const error = new Error("Request failed due to a network error: POST http://localhost/api", {
+      cause: new TypeError("fetch failed", { cause: new Error("unexpected redirect") }),
+    });
+    const parts = createConnectionErrorParts(error);
+
+    expect(selectConnectionErrorDetail(parts)).toBe(
+      "Server returned a redirect, which is refused - check the URL scheme/host and any reverse-proxy redirects",
+    );
+    expect(logConnectionError(error, "SONARR")).toContain("Server returned a redirect");
+  });
 });
 
 describe("httpStatus", () => {
