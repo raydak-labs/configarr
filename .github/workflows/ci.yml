@@ -29,6 +29,8 @@ jobs:
     outputs:
       app: ${{ steps.areas.outputs.app }}
       lint: ${{ steps.areas.outputs.lint }}
+      workflows: ${{ steps.areas.outputs.workflows }}
+      renovate: ${{ steps.areas.outputs.renovate }}
       sha: ${{ steps.commit.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,17 +45,29 @@ jobs:
           CHECKOUT_REF: ${{ inputs.ref }}
         run: |
           if [ "$GITHUB_EVENT_NAME" != pull_request ] || [ -n "$CHECKOUT_REF" ]; then
-            { echo "app=true"; echo "lint=true"; } >> "$GITHUB_OUTPUT"
+            workflows=true renovate=true
+            # A release call checks out a tag: main already linted it, and its `check` step may predate lint.yml's.
+            if [ -n "$CHECKOUT_REF" ]; then workflows=false renovate=false; fi
+            lint=false
+            if [ "$workflows" = true ] || [ "$renovate" = true ]; then lint=true; fi
+            { echo "app=true"; echo "lint=$lint"; echo "workflows=$workflows"; echo "renovate=$renovate"; } >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          changed=$(git diff --name-only HEAD^1 HEAD)
+          changed=$(git diff --no-renames --name-only HEAD^1 HEAD)
           has() { grep -qE "$1" <<< "$changed" && echo true || echo false; }
           app=$(has '^\.github/workflows/ci\.yml$')
           grep -qvE '^(docs/|\.github/|renovate\.json5?$|LICENSE$)|\.md$' <<< "$changed" && app=true
-          {
-            echo "app=$app"
-            echo "lint=$(has '^(\.github/|renovate\.json5?$)')"
-          } >> "$GITHUB_OUTPUT"
+          workflows=false renovate=false
+          while IFS= read -r path; do
+            case "$path" in # lint tools read only these
+              .github/workflows/ci.yml) workflows=true renovate=true ;; # pins lint.yml, which pins the validator
+              .github/workflows/* | .github/actions/* | .github/actionlint.yaml | .github/actionlint.yml | .github/zizmor.yml | .github/zizmor.yaml | zizmor.yml | zizmor.yaml) workflows=true ;;
+              renovate.json | renovate.json5 | renovate.jsonc | .renovaterc | .renovaterc.json | .renovaterc.json5 | .renovaterc.jsonc | .github/renovate.json | .github/renovate.json5 | .github/renovate.jsonc) renovate=true ;;
+            esac
+          done <<< "$changed"
+          lint=false
+          if [ "$workflows" = true ] || [ "$renovate" = true ]; then lint=true; fi
+          { echo "app=$app"; echo "lint=$lint"; echo "workflows=$workflows"; echo "renovate=$renovate"; } >> "$GITHUB_OUTPUT"
 
   app:
     needs: changes
@@ -86,9 +100,12 @@ jobs:
   lint:
     needs: changes
     if: needs.changes.outputs.lint == 'true'
-    uses: BlackDark/agent-presets/.github/workflows/lint.yml@62b2ad26f13ccfbced844e3e6060e350d6cb9942 # v1.1.0
+    uses: BlackDark/agent-presets/.github/workflows/lint.yml@36d50b127f487b86ecc51694d66b6dc139c02a70 # v1.7.0
     with:
       ref: ${{ needs.changes.outputs.sha }}
+      actionlint: ${{ needs.changes.outputs.workflows == 'true' }}
+      zizmor: ${{ needs.changes.outputs.workflows == 'true' }}
+      renovate: ${{ needs.changes.outputs.renovate == 'true' }}
 
   check:
     if: always()
@@ -96,5 +113,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
-        run: exit 1
+      # lint.yml compares this step: the same in every repo, change what `changes` outputs instead.
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -e '(.changes.outputs // {}) as $want
+            | length > 0 and all(to_entries[]; .value.result == "success"
+                or (.value.result == "skipped" and $want[.key] == "false"))' <<< "$NEEDS" > /dev/null || {
+            echo "::error::draft PR, a job failed, or a job was skipped that changes did not deselect"
+            jq 'map_values(.result)' <<< "$NEEDS"; exit 1; }
